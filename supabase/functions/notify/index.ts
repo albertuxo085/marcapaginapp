@@ -8,6 +8,7 @@
 // y al tocarla abre la app en Mensajes.
 // Además, action «broadcast» (solo administradores): aviso a todos, p. ej. «Hay una versión nueva».
 // Secretos necesarios para el correo (Edge Functions → Secrets): GMAIL_USER y GMAIL_APP_PASSWORD.
+// Y para la app nativa de Android (Firebase): FCM_SERVICE_ACCOUNT (JSON de la cuenta de servicio de Firebase).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
 
@@ -73,8 +74,54 @@ async function encryptPayload(p256dh: string, auth: string, data: unknown) {
   return cat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
 }
 
+// App nativa de Android: los avisos van por Firebase Cloud Messaging (dispositivos guardados como «fcm:<código>»).
+// Usa la cuenta de servicio de Firebase, guardada como secreto FCM_SERVICE_ACCOUNT (el JSON completo).
+let fcmAuth: { token: string; exp: number; project: string } | null = null;
+async function fcmAccess() {
+  if (fcmAuth && fcmAuth.exp > Date.now() + 60_000) return fcmAuth;
+  const raw = Deno.env.get('FCM_SERVICE_ACCOUNT');
+  if (!raw) return null;
+  const sa = JSON.parse(raw);
+  const now = Math.floor(Date.now() / 1000);
+  const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({
+    iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
+  });
+  const pem = String(sa.private_key).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const key = await crypto.subtle.importKey('pkcs8', fromB64u(pem), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + b64u(sig) }),
+  });
+  const j = await r.json();
+  if (!j.access_token) { console.error('fcm: sin acceso', j.error || r.status); return null; }
+  fcmAuth = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000, project: sa.project_id };
+  return fcmAuth;
+}
+async function sendFcm(endpoint: string, note: Record<string, unknown>) {
+  const a = await fcmAccess();
+  if (!a) return false;
+  const data: Record<string, string> = {};
+  for (const [k, v] of Object.entries(note)) if (v != null) data[k] = String(v);
+  if (!data.url) data.url = './#mensajes';
+  const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + a.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: { token: endpoint.slice(4), data, android: { priority: 'HIGH' } } }),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    // Ese móvil ya no tiene la app (o cambió de código): se olvida
+    if (r.status === 404 || /UNREGISTERED|registration-token-not-registered/.test(t)) await admin.from('push_subs').delete().eq('endpoint', endpoint);
+    else console.error('fcm', r.status, t);
+  }
+  return r.ok;
+}
+
 async function sendPush(s: { endpoint: string; p256dh?: string; auth?: string }, data?: unknown) {
   const endpoint = s.endpoint;
+  if (endpoint.startsWith('fcm:')) return sendFcm(endpoint, (data || {}) as Record<string, unknown>);
   const v = await getVapid();
   const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o)));
   const unsigned = enc({ typ: 'JWT', alg: 'ES256' }) + '.' +
@@ -150,7 +197,7 @@ Deno.serve(async (req) => {
     const rec = profs?.find((p) => p.id === m.recipient), snd = profs?.find((p) => p.id === m.sender);
     const senderName = snd?.name || 'Un amigo';
     const snippet = String(m.text || '').replace(/\s+/g, ' ').trim();
-    const note = { title: `💬 ${senderName}`, body: snippet.length > 140 ? snippet.slice(0, 140) + '…' : snippet || 'Te ha escrito', tag: 'msg-' + m.sender, at: m.created_at };
+    const note = { url: './#mensajes', title: `💬 ${senderName}`, body: snippet.length > 140 ? snippet.slice(0, 140) + '…' : snippet || 'Te ha escrito', tag: 'msg-' + m.sender, at: m.created_at };
 
     const { data: subs } = await admin.from('push_subs').select('endpoint,p256dh,auth').eq('user_id', m.recipient);
     let pushed = 0;

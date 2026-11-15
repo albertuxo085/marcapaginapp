@@ -25,7 +25,7 @@ jobs:
       - name: Preparar la carpeta de la web
         run: |
           mkdir _site
-          cp -r index.html privacidad.html app.js styles.css config.js sw.js manifest.webmanifest _headers icons descargas _site/
+          cp -r index.html privacidad.html google-volver.html app.js styles.css config.js sw.js manifest.webmanifest _headers icons descargas _site/
           if [ -d .well-known ]; then cp -r .well-known _site/; fi
           sed -i "s/const CACHE = 'marcapaginas-[^']*'/const CACHE = 'marcapaginas-${GITHUB_SHA::7}'/" _site/sw.js
           grep "const CACHE" _site/sw.js

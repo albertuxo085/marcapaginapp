@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "430128825773",
+    "project_id": "marcapaginapp-514812",
+    "storage_bucket": "marcapaginapp-514812.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:430128825773:android:e78a31ec7da7a57942cd24",
+        "android_client_info": {
+          "package_name": "dev.pages.marcapaginapp.twa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDkxjbSoqWYZEYpmjtPmdlRdSguehHz0sY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -8,14 +8,16 @@ const STORE='marcapaginas.v1';
 /* ¿Se está usando desde la app (Android o instalada en la pantalla de inicio) o desde el navegador?
    La app de Android abre la web con referrer «android-app://…»; se recuerda en esta sesión porque al recargar se pierde.
    Además, la app y la versión instalada van sin barra del navegador (display-mode standalone). */
-const IN_APP=(()=>{try{
+// App nativa de Android: ventana propia que ofrece funciones del móvil a través de este objeto
+const NATIVE=window.MarcapaginappNative||null;
+const IN_APP=!!NATIVE||(()=>{try{
   if(document.referrer.startsWith('android-app://')||new URLSearchParams(location.search).has('apk'))sessionStorage.setItem('marcapaginas.app','1');
   return sessionStorage.getItem('marcapaginas.app')==='1'||matchMedia('(display-mode: standalone)').matches
     ||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true}catch(e){return false}})();
 // ¿Es la APK (y no la web instalada desde Chrome)? Y qué versión de APK: las APK nuevas abren la web con «?apk=N»
 // (se pone en PWABuilder al generarlas); la primera no lo lleva, así que es la 1.
-const IS_TWA=(()=>{try{return sessionStorage.getItem('marcapaginas.app')==='1'}catch(e){return false}})();
-const APK_VER=(()=>{try{const v=new URLSearchParams(location.search).get('apk');if(v)sessionStorage.setItem('marcapaginas.apkv',v);
+const IS_TWA=!NATIVE&&(()=>{try{return sessionStorage.getItem('marcapaginas.app')==='1'}catch(e){return false}})();
+const APK_VER=NATIVE?(+NATIVE.version()||2):(()=>{try{const v=new URLSearchParams(location.search).get('apk');if(v)sessionStorage.setItem('marcapaginas.apkv',v);
   return +(sessionStorage.getItem('marcapaginas.apkv')||1)||1}catch(e){return 1}})();
 const APK_PACKAGE='dev.pages.marcapaginapp.twa';
 // ID de cliente de Google (público) para traer la biblioteca de Google Play Libros; sin él no sale el botón
@@ -618,6 +620,7 @@ async function shareYear(){
   const yr=storyYear();
   if(!yearBlob)await buildYearCard();
   if(!yearBlob)return toast('No se ha podido preparar la imagen');
+  if(NATIVE){const y=yearStats(yr);NATIVE.share(shareText(y,readerType(y)[1])+' '+APP_URL,await blobB64(yearBlob),`mi-ano-lector-${yr}.png`,'image/png');return}
   const file=new File([yearBlob],`mi-ano-lector-${yr}.png`,{type:'image/png'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){const y=yearStats(yr);await navigator.share({files:[file],text:shareText(y,readerType(y)[1])+' '+APP_URL});return}}
   catch(e){if(e.name==='AbortError')return}
@@ -658,7 +661,11 @@ function sheetNotif(){
     :'<p class="muted">No tienes avisos. Aquí verás las solicitudes de amistad y los me gusta y comentarios en tu actividad.</p>'}`;
 }
 /* Tus datos: descarga en CSV (formato Goodreads, se puede reimportar) o copia completa en JSON */
+// Texto → base64 (con tildes y eñes) para pasarlo a la app nativa
+const toB64=text=>{const b=new TextEncoder().encode(text);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
+const blobB64=blob=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(blob)});
 function download(name,text,type){
+  if(NATIVE){toast(NATIVE.saveFile(toB64(text),name,type)?`Guardado en Descargas: ${name}`:'No se ha podido guardar el archivo');return}
   const url=URL.createObjectURL(new Blob([text],{type}));
   const a=Object.assign(document.createElement('a'),{href:url,download:name});document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -1280,7 +1287,21 @@ function loadGis(){
   return gisLoading||=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';
     s.onload=ok;s.onerror=()=>{gisLoading=null;ko(new Error('No se ha podido cargar Google'))};document.head.append(s)});
 }
+// En la app nativa, Google no deja dar permiso dentro de la app: se abre su página en una pestaña del navegador
+// y, al terminar, google-volver.html devuelve el permiso a la app (window.onNativeGoogle).
+let gNative=null;
+window.onNativeGoogle=frag=>{
+  const p=new URLSearchParams(String(frag||'').replace(/^#/,'')),w=gNative;gNative=null;if(!w)return;
+  if(p.get('state')!==w.state)return w.ko(new Error('estado'));
+  p.get('access_token')?w.ok(p.get('access_token')):w.ko(new Error(p.get('error')==='access_denied'?'cerrada':p.get('error')||'error'));
+};
 function googleToken(){
+  if(NATIVE)return new Promise((ok,ko)=>{
+    const state=Math.random().toString(36).slice(2)+Date.now().toString(36);gNative={ok,ko,state};
+    const q=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:location.origin+'/google-volver.html',response_type:'token',
+      scope:'https://www.googleapis.com/auth/books',state,include_granted_scopes:'true'});
+    NATIVE.openExternal('https://accounts.google.com/o/oauth2/v2/auth?'+q);
+  });
   return new Promise(async(ok,ko)=>{
     try{await loadGis()}catch(e){return ko(e)}
     const tc=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:'https://www.googleapis.com/auth/books',
@@ -1382,64 +1403,72 @@ function renderMessages(){
       <span class="msg-snip${u?' unread':''}">${m?(m.sender===me.id?'Tú: ':'')+esc(m.text):'Aún no os habéis escrito'}</span></div>
       <div class="msg-side">${m?`<span>${msgTime(m.created_at)}</span>`:''}${u?`<span class="msg-n num">${u}</span>`:''}</div></button>`}).join('');
 }
-/* Avisos de mensajes nuevos con la app cerrada: notificaciones en este dispositivo (Web Push)
-   y, si no hay ninguno activo, un correo. Los envía la función «notify» de Supabase. */
-let pushState='?',mailOn=true;
-const pushCapable=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+/* Avisos de mensajes nuevos con la app cerrada. Dos caminos según dónde se use Marcapaginapp:
+   - App nativa de Android: notificaciones de la propia app por Firebase (el dispositivo se guarda como «fcm:<código>»).
+   - Web (y app instalada desde el navegador): Web Push del navegador.
+   Si alguien no tiene ninguno activo, le llega un correo. Los envía la función «notify» de Supabase. */
+let pushState='?',mailOn=true,pushSilent=false;
+const pushCapable=()=>!!NATIVE||('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window);
 const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// Permiso del sistema: 'granted' | 'denied' | 'default' (aún sin preguntar)
+const pushPerm=()=>{try{return NATIVE?NATIVE.pushState():Notification.permission}catch(e){return 'default'}};
+const lsGet=k=>{try{return localStorage.getItem(STORE+'.'+k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(STORE+'.'+k):localStorage.setItem(STORE+'.'+k,v)}catch(e){}};
 async function refreshPush(){
   if(!pushCapable())pushState='unsupported';
-  else if(Notification.permission==='denied')pushState='denied';
+  else if(pushPerm()==='denied')pushState='denied';
+  else if(NATIVE)pushState=pushPerm()==='granted'&&lsGet('fcm')&&lsGet('pushoff')!=='1'?'on':'off';
   else{try{const reg=await navigator.serviceWorker.ready;pushState=await reg.pushManager.getSubscription()?'on':'off'}catch(e){pushState='off'}}
   if(openId==='account')renderSheet();
   renderPushCta();
 }
-// Al entrar: si el móvil ya dio permiso (p. ej. la app de Android) se apunta este dispositivo solo, sin preguntar.
+// Al entrar: si ya hay permiso, el dispositivo se apunta solo (salvo que lo hayas desactivado aquí a propósito).
 // Si ya estaba apuntado, se vuelve a guardar a nombre de quien ha entrado (por si en el dispositivo había otra cuenta).
 async function autoPush(){
   if(mode!=='cloud'||!pushCapable())return refreshPush();
-  if(Notification.permission==='granted')return pushOn(true);
-  // Dentro de la app (Android o instalada), la primera vez se pide el permiso directamente: sale el aviso del sistema.
+  if(lsGet('pushoff')==='1')return refreshPush();
+  const perm=pushPerm();
+  if(perm==='granted')return pushOn(true);
+  // Dentro de la app, la primera vez se pide el permiso directamente: sale el aviso del sistema.
   // Solo una vez por dispositivo; si se dice que no, queda el botón de Mensajes y de la cuenta.
-  let asked=false;try{asked=localStorage.getItem(STORE+'.pushasked')==='1'}catch(e){}
-  if(IN_APP&&Notification.permission==='default'&&!asked){
-    try{localStorage.setItem(STORE+'.pushasked','1')}catch(e){}
-    return pushOn();
-  }
+  if(IN_APP&&perm==='default'&&lsGet('pushasked')!=='1'){lsSet('pushasked','1');return pushOn()}
   refreshPush();
 }
-// Al tocar «Notificaciones desactivadas»: primero se vuelve a pedir el permiso (Android deja preguntar una segunda vez);
-// si ya no se puede, en la APK se intenta abrir la pantalla de notificaciones de la app en los ajustes de Android.
+// Al tocar «Notificaciones desactivadas»: en la app nativa se abren sus ajustes de notificaciones de Android;
+// en la web se vuelve a pedir el permiso y, si no se puede, se explica cómo hacerlo.
 async function pushFix(){
+  if(NATIVE){NATIVE.openNotificationSettings();return}
   try{if(await Notification.requestPermission()==='granted')return pushOn()}catch(e){}
   if(IS_TWA&&IS_ANDROID){
     location.href=`intent:#Intent;action=android.settings.APP_NOTIFICATION_SETTINGS;S.android.provider.extra.APP_PACKAGE=${APK_PACKAGE};S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
     return}
   toast('Sigue los pasos del aviso para activarlas');
 }
-// Al volver a la app (por ejemplo, desde los ajustes de Android) se comprueba si ya hay permiso y, si lo hay, se apunta el dispositivo
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='cloud'&&me&&pushCapable()&&pushState!=='on')autoPush()});
+// Al volver a la app (por ejemplo, desde los ajustes de Android) se comprueba si ya hay permiso
+const onBack=()=>{if(mode==='cloud'&&me&&pushCapable()&&pushState!=='on')autoPush()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)onBack()});
+window.onNativeResume=onBack;
 // Cómo desbloquear las notificaciones: en la app de Android es en los ajustes del móvil; en la web, en los del navegador
 const pushBlockedHelp=()=>IN_APP&&IS_ANDROID
-  ?'Están desactivadas para la app. Para activarlas: <b>Ajustes del móvil → Aplicaciones → Marcapaginapp → Notificaciones</b> y activa «Permitir notificaciones». Después vuelve a abrir la app.'
+  ?'Están desactivadas para la app. Para activarlas: <b>Ajustes del móvil → Aplicaciones → Marcapaginapp → Notificaciones</b> y activa «Permitir notificaciones».'
   :IN_APP?'Están desactivadas. Actívalas en los ajustes del móvil, en Notificaciones → Marcapaginapp, y vuelve a abrir la app.'
   :'Has bloqueado las notificaciones de esta web. Para activarlas, toca el candado junto a la dirección (marcapaginapp.pages.dev) → Permisos → Notificaciones → Permitir, y recarga la página.';
 // Aviso para activar las notificaciones, en «Mensajes» (y en «Leyendo» dentro de la app). Se puede cerrar.
 function renderPushCta(){
-  let gone=false;try{gone=localStorage.getItem(STORE+'.pushcta')==='no'}catch(e){}
+  const gone=lsGet('pushcta')==='no';
   const can=mode==='cloud'&&!!me&&pushCapable()&&!gone;
-  const html=can&&pushState==='off'&&Notification.permission==='default'?`<div class="apk-banner"><button class="cta-main" data-pushon><span aria-hidden="true">🔔</span><span><b>Activa las notificaciones</b>
+  const html=can&&pushState==='off'&&pushPerm()!=='denied'?`<div class="apk-banner"><button class="cta-main" data-pushon><span aria-hidden="true">🔔</span><span><b>Activa las notificaciones</b>
     <small>Para enterarte al momento cuando un amigo te escriba, aunque tengas la app cerrada.</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`
-    // Bloqueadas: dentro de la app se explica cómo activarlas en Android (en la web solo en «Mensajes» y la cuenta)
+    // Bloqueadas: dentro de la app se explica cómo activarlas (en la web solo en «Mensajes» y la cuenta)
     :can&&pushState==='denied'&&IN_APP?`<div class="apk-banner"><button class="cta-main" data-pushfix><span aria-hidden="true">🔕</span><span><b>Notificaciones desactivadas · Toca para activarlas</b>
-    <small>Si no se abre nada: ${pushBlockedHelp()}</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
+    <small>${NATIVE?'Se abrirán los ajustes de notificaciones de la app: activa «Permitir notificaciones» y vuelve.':'Si no se abre nada: '+pushBlockedHelp()}</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
   const m=$('#push-cta-m'),l=$('#push-cta-l');
   if(m)m.innerHTML=html;if(l)l.innerHTML=IN_APP||IS_ANDROID?html:'';
 }
 function noticesHTML(){
   if(pushState==='?')refreshPush();
   const push=pushState==='on'?`<p class="small">✅ Las notificaciones están activadas en este dispositivo.</p><button class="btn link" data-pushoff>Desactivarlas aquí</button>`
-    :pushState==='denied'?`<p class="muted small">${pushBlockedHelp()}</p>`
+    :pushState==='denied'?`<p class="muted small">${pushBlockedHelp()}</p>${NATIVE?'<button class="btn ghost wide" data-pushfix>Abrir los ajustes de notificaciones</button>':''}`
     :pushState==='unsupported'?`<p class="muted small">${isIOS()?'En iPhone, las notificaciones solo funcionan con la app añadida a la pantalla de inicio: en Safari pulsa Compartir → «Añadir a pantalla de inicio» y abre Marcapaginapp desde ese icono.':'Este navegador no permite notificaciones.'}</p>`
     :`<button class="btn ghost wide" data-pushon>🔔 Activar notificaciones en este dispositivo</button>`;
   return `<section class="stack-8"><b>Avisos de mensajes</b>
@@ -1448,7 +1477,30 @@ function noticesHTML(){
     <p class="muted small">El correo solo llega si no tienes notificaciones activas en ningún dispositivo, y solo con el primer mensaje sin leer de cada amigo.</p></section>`;
 }
 const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s+'='.repeat((4-s.length%4)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+// App nativa: guarda (o renueva) el código de este dispositivo de Firebase
+async function saveFcm(token,silent){
+  const old=lsGet('fcm');
+  const r=await sb.from('push_subs').upsert({endpoint:'fcm:'+token,user_id:me.id,p256dh:null,auth:null});
+  if(r.error)throw r.error;
+  if(old&&old!==token)await sb.from('push_subs').delete().eq('endpoint','fcm:'+old);
+  lsSet('fcm',token);lsSet('pushoff',null);
+  if(!silent)toast('Notificaciones activadas en este dispositivo');
+}
+// La app nativa responde aquí cuando se le piden los avisos: estado del permiso y código de Firebase
+window.onNativePush=async(state,token)=>{
+  const silent=pushSilent;pushSilent=false;
+  try{
+    if(state!=='granted'){if(!silent)toast(state==='denied'?'Notificaciones desactivadas en los ajustes del móvil':'Sin permiso no se pueden enviar notificaciones')}
+    else if(!token){if(!silent)toast('Las notificaciones aún no están listas en la app. Inténtalo en un rato.')}
+    else if(mode==='cloud'&&me)await saveFcm(token,silent);
+  }catch(e){console.error('Notificaciones:',e);if(!silent)toast('No se han podido activar las notificaciones')}
+  refreshPush();
+};
+// Firebase cambia a veces el código del dispositivo: se actualiza sin decir nada
+window.onNativePushToken=token=>{if(mode==='cloud'&&me&&lsGet('fcm')&&lsGet('pushoff')!=='1')saveFcm(token,true).catch(()=>{})};
 async function pushOn(silent=false){
+  if(!silent)lsSet('pushoff',null);
+  if(NATIVE){pushSilent=silent;NATIVE.requestPush();return}
   try{
     if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){
       await refreshPush();return silent?0:toast('Sin permiso no se pueden enviar notificaciones')}
@@ -1465,12 +1517,24 @@ async function pushOn(silent=false){
   }catch(e){console.error('Notificaciones:',e);if(!silent)toast('No se han podido activar las notificaciones')}
   refreshPush();
 }
+// Desactivar aquí: se borra este dispositivo y se recuerda para no volver a apuntarlo solo al entrar
 async function pushOff(){
-  try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
-    if(sub){await sb.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}
+  lsSet('pushoff','1');
+  try{
+    if(NATIVE){const t=lsGet('fcm');if(t)await sb.from('push_subs').delete().eq('endpoint','fcm:'+t)}
+    else{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+      if(sub){await sb.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}}
     toast('Notificaciones desactivadas aquí')}catch(e){toast('No se han podido desactivar')}
   refreshPush();
 }
+// Botón «atrás» de Android en la app nativa: cierra lo que haya abierto; si no hay nada, vuelve a «Leyendo»; si ya estás ahí, sale
+window.MarcapaginappBack=()=>{
+  if(story){closeStory();return true}
+  if(!$('#reader').hidden){closeReader();return true}
+  if(openId){openId=null;armed=null;renderSheet();return true}
+  if(view!=='leyendo'){go('leyendo');return true}
+  return false;
+};
 async function mailToggle(){
   const v=!mailOn;const {error}=await sb.from('profiles').update({notify_email:v}).eq('id',me.id);
   if(error)return toast('No se ha podido guardar');mailOn=v;toast(v?'Te avisaremos por correo':'Ya no te enviaremos correos de aviso');renderSheet();
@@ -1970,7 +2034,7 @@ function watchUpdates(reg){
   checkApk();
 }
 async function checkApk(){
-  if(!IS_TWA)return;
+  if(!IS_TWA&&!NATIVE)return;
   try{const v=await fetch('descargas/version.json',{cache:'no-store'}).then(r=>r.json());
     updApk=+v.apk>APK_VER?v:null;renderUpdate()}catch(e){}
 }
