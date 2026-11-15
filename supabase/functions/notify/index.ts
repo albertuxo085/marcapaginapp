@@ -129,9 +129,9 @@ Deno.serve(async (req) => {
 
     const { data: profs } = await admin.from('profiles').select('id,name,notify_email').in('id', [m.sender, m.recipient]);
     const rec = profs?.find((p) => p.id === m.recipient), snd = profs?.find((p) => p.id === m.sender);
-    const who = snd?.name || 'Un amigo';
+    const senderName = snd?.name || 'Un amigo';
     const snippet = String(m.text || '').replace(/\s+/g, ' ').trim();
-    const note = { title: `💬 ${who}`, body: snippet.length > 140 ? snippet.slice(0, 140) + '…' : snippet || 'Te ha escrito', tag: 'msg-' + m.sender, at: m.created_at };
+    const note = { title: `💬 ${senderName}`, body: snippet.length > 140 ? snippet.slice(0, 140) + '…' : snippet || 'Te ha escrito', tag: 'msg-' + m.sender, at: m.created_at };
 
     const { data: subs } = await admin.from('push_subs').select('endpoint,p256dh,auth').eq('user_id', m.recipient);
     let pushed = 0;
@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
         .eq('sender', m.sender).eq('recipient', m.recipient).is('read_at', null);
       if (count === 1 && rec?.notify_email !== false) {
         const { data: ru } = await admin.auth.admin.getUserById(m.recipient);
-        if (ru?.user?.email) mailed = await sendMail(ru.user.email, who, m.text);
+        if (ru?.user?.email) mailed = await sendMail(ru.user.email, senderName, m.text);
       }
     }
     return json({ ok: true, pushed, mailed });
