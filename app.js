@@ -1270,22 +1270,38 @@ async function refreshPush(){
 // Al entrar: si el móvil ya dio permiso (p. ej. la app de Android) se apunta este dispositivo solo, sin preguntar.
 // Si ya estaba apuntado, se vuelve a guardar a nombre de quien ha entrado (por si en el dispositivo había otra cuenta).
 async function autoPush(){
-  if(mode!=='cloud'||!pushCapable()||Notification.permission!=='granted')return refreshPush();
-  await pushOn(true);
+  if(mode!=='cloud'||!pushCapable())return refreshPush();
+  if(Notification.permission==='granted')return pushOn(true);
+  // Dentro de la app (Android o instalada), la primera vez se pide el permiso directamente: sale el aviso del sistema.
+  // Solo una vez por dispositivo; si se dice que no, queda el botón de Mensajes y de la cuenta.
+  let asked=false;try{asked=localStorage.getItem(STORE+'.pushasked')==='1'}catch(e){}
+  if(IN_APP&&Notification.permission==='default'&&!asked){
+    try{localStorage.setItem(STORE+'.pushasked','1')}catch(e){}
+    return pushOn();
+  }
+  refreshPush();
 }
+// Cómo desbloquear las notificaciones: en la app de Android es en los ajustes del móvil; en la web, en los del navegador
+const pushBlockedHelp=()=>IN_APP&&IS_ANDROID
+  ?'Están desactivadas para la app. Para activarlas: <b>Ajustes del móvil → Aplicaciones → Marcapaginapp → Notificaciones</b> y activa «Permitir notificaciones». Después vuelve a abrir la app.'
+  :IN_APP?'Están desactivadas. Actívalas en los ajustes del móvil, en Notificaciones → Marcapaginapp, y vuelve a abrir la app.'
+  :'Has bloqueado las notificaciones de esta web. Para activarlas, toca el candado junto a la dirección (marcapaginapp.pages.dev) → Permisos → Notificaciones → Permitir, y recarga la página.';
 // Aviso para activar las notificaciones, en «Mensajes» (y en «Leyendo» dentro de la app). Se puede cerrar.
 function renderPushCta(){
   let gone=false;try{gone=localStorage.getItem(STORE+'.pushcta')==='no'}catch(e){}
-  const show=mode==='cloud'&&!!me&&pushCapable()&&pushState==='off'&&Notification.permission==='default'&&!gone;
-  const html=show?`<div class="apk-banner"><button class="cta-main" data-pushon><span aria-hidden="true">🔔</span><span><b>Activa las notificaciones</b>
-    <small>Para enterarte al momento cuando un amigo te escriba, aunque tengas la app cerrada.</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
+  const can=mode==='cloud'&&!!me&&pushCapable()&&!gone;
+  const html=can&&pushState==='off'&&Notification.permission==='default'?`<div class="apk-banner"><button class="cta-main" data-pushon><span aria-hidden="true">🔔</span><span><b>Activa las notificaciones</b>
+    <small>Para enterarte al momento cuando un amigo te escriba, aunque tengas la app cerrada.</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`
+    // Bloqueadas: dentro de la app se explica cómo activarlas en Android (en la web solo en «Mensajes» y la cuenta)
+    :can&&pushState==='denied'&&IN_APP?`<div class="apk-banner"><div class="cta-main"><span aria-hidden="true">🔕</span><span><b>Notificaciones desactivadas</b>
+    <small>${pushBlockedHelp()}</small></span></div><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
   const m=$('#push-cta-m'),l=$('#push-cta-l');
   if(m)m.innerHTML=html;if(l)l.innerHTML=IN_APP||IS_ANDROID?html:'';
 }
 function noticesHTML(){
   if(pushState==='?')refreshPush();
   const push=pushState==='on'?`<p class="small">✅ Las notificaciones están activadas en este dispositivo.</p><button class="btn link" data-pushoff>Desactivarlas aquí</button>`
-    :pushState==='denied'?`<p class="muted small">Has bloqueado las notificaciones de esta web. Para activarlas, permítelas en los ajustes del navegador para marcapaginapp.pages.dev.</p>`
+    :pushState==='denied'?`<p class="muted small">${pushBlockedHelp()}</p>`
     :pushState==='unsupported'?`<p class="muted small">${isIOS()?'En iPhone, las notificaciones solo funcionan con la app añadida a la pantalla de inicio: en Safari pulsa Compartir → «Añadir a pantalla de inicio» y abre Marcapaginapp desde ese icono.':'Este navegador no permite notificaciones.'}</p>`
     :`<button class="btn ghost wide" data-pushon>🔔 Activar notificaciones en este dispositivo</button>`;
   return `<section class="stack-8"><b>Avisos de mensajes</b>
