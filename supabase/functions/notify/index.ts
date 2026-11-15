@@ -4,7 +4,8 @@
 //  1. Notificación en sus móviles/ordenadores donde haya activado los avisos (Web Push).
 //  2. Si no tiene ninguno activo, un correo, solo con el primer mensaje sin leer de esa persona
 //     (si te escriben cinco seguidos, llega un solo correo) y si no ha desactivado los correos.
-// La notificación va sin contenido: dice «Tienes mensajes nuevos» y abre la app en Mensajes.
+// La notificación lleva quién escribe y el principio del mensaje, cifrados para ese dispositivo (RFC 8291),
+// y al tocarla abre la app en Mensajes.
 // Secretos necesarios para el correo (Edge Functions → Secrets): GMAIL_USER y GMAIL_APP_PASSWORD.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
@@ -42,16 +43,51 @@ async function getVapid() {
   return vapid;
 }
 
-async function sendPush(endpoint: string) {
+// Cifrado del contenido del aviso (RFC 8291, «aes128gcm»): solo el dispositivo de destino puede leerlo,
+// ni el servicio de notificaciones (Google, Mozilla, Apple) ve el texto.
+const fromB64u = (s: string) => {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), (c) => c.charCodeAt(0));
+};
+const cat = (...a: Uint8Array[]) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const txt = (s: string) => new TextEncoder().encode(s);
+async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, len: number) {
+  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, len * 8));
+}
+async function encryptPayload(p256dh: string, auth: string, data: unknown) {
+  const uaPub = fromB64u(p256dh), authSecret = fromB64u(auth);
+  const uaKey = await crypto.subtle.importKey('raw', uaPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const as = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, as.privateKey, 256));
+  const ikm = await hkdf(authSecret, shared, cat(txt('WebPush: info\0'), uaPub, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, txt('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, txt('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const plain = cat(txt(JSON.stringify(data)), new Uint8Array([2])); // 2 = último (y único) bloque
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, plain));
+  const rs = new Uint8Array([0, 0, 16, 0]); // tamaño de bloque 4096
+  return cat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
+}
+
+async function sendPush(s: { endpoint: string; p256dh?: string; auth?: string }, data?: unknown) {
+  const endpoint = s.endpoint;
   const v = await getVapid();
   const enc = (o: unknown) => b64u(new TextEncoder().encode(JSON.stringify(o)));
   const unsigned = enc({ typ: 'JWT', alg: 'ES256' }) + '.' +
     enc({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP });
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, v.priv, new TextEncoder().encode(unsigned));
-  const r = await fetch(endpoint, {
-    method: 'POST',
-    headers: { Authorization: `vapid t=${unsigned}.${b64u(sig)}, k=${v.pub}`, TTL: '86400', Urgency: 'high', 'Content-Length': '0' },
-  });
+  const headers: Record<string, string> = { Authorization: `vapid t=${unsigned}.${b64u(sig)}, k=${v.pub}`, TTL: '86400', Urgency: 'high' };
+  let body: Uint8Array | undefined;
+  // Con las claves del dispositivo, el aviso lleva quién escribe y el principio del mensaje; sin ellas, va vacío (aviso genérico)
+  if (data && s.p256dh && s.auth) {
+    try { body = await encryptPayload(s.p256dh, s.auth, data); headers['Content-Encoding'] = 'aes128gcm'; headers['Content-Type'] = 'application/octet-stream'; }
+    catch (e) { console.error('cifrado', e); body = undefined; }
+  }
+  if (!body) headers['Content-Length'] = '0';
+  const r = await fetch(endpoint, { method: 'POST', headers, body });
   // Ese dispositivo ya no acepta avisos (desinstaló la app o quitó el permiso): se olvida
   if (r.status === 404 || r.status === 410) await admin.from('push_subs').delete().eq('endpoint', endpoint);
   else if (!r.ok) console.error('push', r.status, await r.text());
@@ -91,19 +127,23 @@ Deno.serve(async (req) => {
     if (!m || m.sender !== who.user.id) return json({ error: 'Mensaje no válido' }, 400);
     if (m.read_at) return json({ ok: true, skipped: 'ya leído' });
 
-    const { data: subs } = await admin.from('push_subs').select('endpoint').eq('user_id', m.recipient);
+    const { data: profs } = await admin.from('profiles').select('id,name,notify_email').in('id', [m.sender, m.recipient]);
+    const rec = profs?.find((p) => p.id === m.recipient), snd = profs?.find((p) => p.id === m.sender);
+    const who = snd?.name || 'Un amigo';
+    const snippet = String(m.text || '').replace(/\s+/g, ' ').trim();
+    const note = { title: `💬 ${who}`, body: snippet.length > 140 ? snippet.slice(0, 140) + '…' : snippet || 'Te ha escrito', tag: 'msg-' + m.sender, at: m.created_at };
+
+    const { data: subs } = await admin.from('push_subs').select('endpoint,p256dh,auth').eq('user_id', m.recipient);
     let pushed = 0;
-    for (const s of subs || []) { try { if (await sendPush(s.endpoint)) pushed++; } catch (e) { console.error(e); } }
+    for (const s of subs || []) { try { if (await sendPush(s, note)) pushed++; } catch (e) { console.error(e); } }
 
     let mailed = false;
     if (!pushed) {
       const { count } = await admin.from('messages').select('id', { count: 'exact', head: true })
         .eq('sender', m.sender).eq('recipient', m.recipient).is('read_at', null);
-      const { data: profs } = await admin.from('profiles').select('id,name,notify_email').in('id', [m.sender, m.recipient]);
-      const rec = profs?.find((p) => p.id === m.recipient), snd = profs?.find((p) => p.id === m.sender);
       if (count === 1 && rec?.notify_email !== false) {
         const { data: ru } = await admin.auth.admin.getUserById(m.recipient);
-        if (ru?.user?.email) mailed = await sendMail(ru.user.email, snd?.name || 'Un amigo', m.text);
+        if (ru?.user?.email) mailed = await sendMail(ru.user.email, who, m.text);
       }
     }
     return json({ ok: true, pushed, mailed });

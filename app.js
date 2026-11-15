@@ -926,6 +926,7 @@ function renderAll(){
   // En el navegador de un Android, aviso en «Leyendo» (se puede cerrar)
   let apkGone=false;try{apkGone=localStorage.getItem(STORE+'.apkbanner')==='no'}catch(e){}
   $('#apk-banner').hidden=!(showApk()&&IS_ANDROID&&!apkGone);
+  renderPushCta();
   if(S){renderReading();renderLibrary();renderSearch();renderStats()}
   if(mode==='cloud'||mode==='local'){renderFriends();renderTop()}
   renderSheet();
@@ -1013,6 +1014,7 @@ document.addEventListener('click',e=>{
   if('close' in d){openId=null;armed=null;return renderSheet()}
   if('logout' in d){openId=null;sb.auth.signOut();return}
   if('goauth' in d){openId=null;return showAuth()}
+  if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
   if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
   if(d.like)return toggleLike(d.like);
   if(d.cmt){openCmt=openCmt===d.cmt?null:d.cmt;renderFriends();const i=document.getElementById('cmt-'+d.cmt);if(i)i.focus();return}
@@ -1263,6 +1265,22 @@ async function refreshPush(){
   else if(Notification.permission==='denied')pushState='denied';
   else{try{const reg=await navigator.serviceWorker.ready;pushState=await reg.pushManager.getSubscription()?'on':'off'}catch(e){pushState='off'}}
   if(openId==='account')renderSheet();
+  renderPushCta();
+}
+// Al entrar: si el móvil ya dio permiso (p. ej. la app de Android) se apunta este dispositivo solo, sin preguntar.
+// Si ya estaba apuntado, se vuelve a guardar a nombre de quien ha entrado (por si en el dispositivo había otra cuenta).
+async function autoPush(){
+  if(mode!=='cloud'||!pushCapable()||Notification.permission!=='granted')return refreshPush();
+  await pushOn(true);
+}
+// Aviso para activar las notificaciones, en «Mensajes» (y en «Leyendo» dentro de la app). Se puede cerrar.
+function renderPushCta(){
+  let gone=false;try{gone=localStorage.getItem(STORE+'.pushcta')==='no'}catch(e){}
+  const show=mode==='cloud'&&!!me&&pushCapable()&&pushState==='off'&&Notification.permission==='default'&&!gone;
+  const html=show?`<div class="apk-banner"><button class="cta-main" data-pushon><span aria-hidden="true">🔔</span><span><b>Activa las notificaciones</b>
+    <small>Para enterarte al momento cuando un amigo te escriba, aunque tengas la app cerrada.</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
+  const m=$('#push-cta-m'),l=$('#push-cta-l');
+  if(m)m.innerHTML=html;if(l)l.innerHTML=IN_APP||IS_ANDROID?html:'';
 }
 function noticesHTML(){
   if(pushState==='?')refreshPush();
@@ -1276,17 +1294,21 @@ function noticesHTML(){
     <p class="muted small">El correo solo llega si no tienes notificaciones activas en ningún dispositivo, y solo con el primer mensaje sin leer de cada amigo.</p></section>`;
 }
 const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s+'='.repeat((4-s.length%4)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
-async function pushOn(){
+async function pushOn(silent=false){
   try{
-    if(await Notification.requestPermission()!=='granted'){await refreshPush();return toast('Sin permiso no se pueden enviar notificaciones')}
-    const {data,error}=await sb.functions.invoke('notify',{body:{action:'key'}});if(error||!data?.key)throw error||new Error('sin clave');
+    if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){
+      await refreshPush();return silent?0:toast('Sin permiso no se pueden enviar notificaciones')}
     const reg=await navigator.serviceWorker.ready;
-    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uToBytes(data.key)});
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub){
+      const {data,error}=await sb.functions.invoke('notify',{body:{action:'key'}});if(error||!data?.key)throw error||new Error('sin clave');
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uToBytes(data.key)});
+    }
     const j=sub.toJSON();
     const r=await sb.from('push_subs').upsert({endpoint:j.endpoint,user_id:me.id,p256dh:j.keys?.p256dh,auth:j.keys?.auth});
     if(r.error)throw r.error;
-    toast('Notificaciones activadas en este dispositivo');
-  }catch(e){console.error(e);toast('No se han podido activar las notificaciones')}
+    if(!silent)toast('Notificaciones activadas en este dispositivo');
+  }catch(e){console.error('Notificaciones:',e);if(!silent)toast('No se han podido activar las notificaciones')}
   refreshPush();
 }
 async function pushOff(){
@@ -1737,6 +1759,7 @@ async function startCloud(user){
     await sb.from('profiles').insert({id:me.id,name:(user.user_metadata?.name||user.email.split('@')[0]).slice(0,40)});
     scheduleReload();
   }
+  autoPush();
   sb.from('admins').select('user_id').eq('user_id',me.id).maybeSingle().then(r=>{isAdmin=!!(r&&r.data);if(openId==='account')renderSheet()});
   if(!channel)channel=sb.channel('cambios').on('postgres_changes',{event:'*',schema:'public'},scheduleReload).subscribe();
 }

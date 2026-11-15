@@ -19,14 +19,18 @@ self.addEventListener('fetch', e => {
   );
 });
 
-// Aviso de mensaje nuevo (lo manda la función «notify» de Supabase, sin contenido)
+// Aviso de mensaje nuevo (lo manda la función «notify» de Supabase, cifrado).
+// Trae quién escribe y el principio del mensaje; si llega vacío, se muestra un aviso genérico.
 self.addEventListener('push', e => {
-  e.waitUntil(self.registration.showNotification('Marcapaginapp', {
-    body: '💬 Tienes mensajes nuevos de tus amigos',
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (err) { p = {}; }
+  e.waitUntil(self.registration.showNotification(p.title || 'Marcapaginapp', {
+    body: p.body || '💬 Tienes mensajes nuevos de tus amigos',
     icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
-    tag: 'mensajes',
+    badge: 'icons/badge.png',
+    tag: p.tag || 'mensajes',
     renotify: true,
+    timestamp: p.at ? Date.parse(p.at) : Date.now(),
     data: { url: './#mensajes' },
   }));
 });
