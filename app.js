@@ -1993,7 +1993,9 @@ function resetState(){
   if(channel){sb.removeChannel(channel);channel=null}
   me=null;S=null;libs={};names={};nicks={};avatars={};feed=[];friendships=[];myEvents=[];msgs=[];msgsReady=false;isAdmin=false;adminUsers=null;libReady=false;openId=null;dirty=false;clearTimeout(saveT);
 }
-function showAuth(){mode='auth';renderAll()}
+// Desde la presentación, «Crear cuenta» llega con ?entrar=crear y abre directamente el formulario de alta
+let wantSignup=new URLSearchParams(location.search).get('entrar')==='crear';
+function showAuth(){mode='auth';if(wantSignup){wantSignup=false;setAuthMode('up')}renderAll()}
 function startLocal(){
   if(mode==='cloud')return;
   mode='local';libReady=true;S=null;

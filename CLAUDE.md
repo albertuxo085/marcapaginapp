@@ -8,6 +8,14 @@ con parte social entre amigos. Todo en español (interfaz, textos y comentarios 
 - **Backend:** Supabase, proyecto `marcapaginas`, URL `https://lstppsvqsucaxdilniiv.supabase.co`
 - **Dueño y administrador:** cuenta `amrubioinfor@gmail.com` (tabla `public.admins`)
 
+## Portada (presentación)
+
+`conoce.html` es la portada para quien llega por primera vez: un script al principio de `index.html` le redirige allí,
+salvo si ya tiene sesión o biblioteca guardada, usa la app (Android o instalada), llega con `?entrar` / `?entrar=crear`
+(«Iniciar sesión» / «Crear cuenta» del menú) o viene de un correo (`#access_token`, `?code=`). **Si se añaden nuevos
+enlaces que deban abrir la app directamente, que lleven `?entrar`.** Las capturas de `conoce/` se hicieron con una cuenta
+y amigos ficticios (montaje local `_captura.*`, fuera del repositorio).
+
 ## Cómo está hecha
 
 Sin framework ni compilación: HTML + CSS + JavaScript plano. Se publica la carpeta tal cual.

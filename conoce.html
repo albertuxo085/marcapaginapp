@@ -10,7 +10,8 @@
 <meta property="og:site_name" content="Marcapaginapp">
 <meta property="og:title" content="Conoce Marcapaginapp">
 <meta property="og:description" content="Apunta lo que lees, compártelo con tus amigos y descubre tu año lector.">
-<meta property="og:url" content="https://marcapaginapp.pages.dev/conoce.html">
+<meta property="og:url" content="https://marcapaginapp.pages.dev/">
+<link rel="canonical" href="https://marcapaginapp.pages.dev/conoce.html">
 <meta property="og:image" content="https://marcapaginapp.pages.dev/icons/og.png">
 <meta property="og:locale" content="es_ES">
 <meta name="twitter:card" content="summary_large_image">
@@ -53,6 +54,13 @@ mark{background:linear-gradient(transparent 58%,var(--hl) 58%);color:inherit;pad
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:800;font-size:1.2rem;color:var(--fg);text-decoration:none}
 .brand img{width:34px;height:34px;border-radius:9px}
 .brand em{font-style:normal;color:var(--primary)}
+.menu{display:flex;align-items:center;gap:8px}
+.link-m{color:var(--fg);text-decoration:none;font-weight:700;padding:8px 10px;border-radius:999px;display:none}
+.link-m:hover{background:var(--surface-2)}
+.menu .signup{display:none}
+@media (min-width:560px){.menu .signup{display:inline-flex}}
+@media (max-width:359px){.brand span{display:none}}
+@media (min-width:860px){.link-m{display:inline-block}}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 22px;border-radius:999px;font-weight:700;text-decoration:none;font-size:1rem;border:0;cursor:pointer;white-space:nowrap}
 .btn.primary{background:var(--primary);color:var(--on-primary)}
 .btn.ghost{background:var(--surface-2);color:var(--fg)}
@@ -146,8 +154,12 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./"><img src="icons/icon-192.png" alt=""><span>Marcapagin<em>app</em></span></a>
-    <a class="btn primary small" href="./">Abrir la app</a>
+    <a class="brand" href="conoce.html"><img src="icons/icon-192.png" alt=""><span>Marcapagin<em>app</em></span></a>
+    <nav class="menu" aria-label="Cuenta">
+      <a class="link-m" href="#como-funciona">Cómo funciona</a>
+      <a class="btn ghost small" href="./?entrar">Iniciar sesión</a>
+      <a class="btn primary small signup" href="./?entrar=crear">Crear cuenta</a>
+    </nav>
   </div>
 </header>
 
@@ -159,7 +171,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
         <h1>Tus libros, <mark>sin líos</mark>.</h1>
         <p class="lead">Una app sencilla para apuntar lo que lees, compartirlo con tus amigos y descubrir, cuando acaba el año, qué tipo de lector has sido.</p>
         <div class="cta">
-          <a class="btn primary" href="./">Empezar ahora</a>
+          <a class="btn primary" href="./?entrar=crear">Crear mi cuenta gratis</a>
           <a class="btn ghost" href="#como-funciona">Ver cómo funciona</a>
         </div>
       </div>
@@ -315,13 +327,13 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
           <span class="ico" aria-hidden="true">🍎</span>
           <h3>iPhone y iPad</h3>
           <p>Abre la web en Safari, pulsa <b>Compartir</b> y luego <b>«Añadir a pantalla de inicio»</b>. Se abrirá como una app más.</p>
-          <a class="btn ghost small" href="./">Abrir en Safari</a>
+          <a class="btn ghost small" href="./?entrar">Abrir en Safari</a>
         </div>
         <div class="c">
           <span class="ico" aria-hidden="true">💻</span>
           <h3>Ordenador</h3>
           <p>Funciona en cualquier navegador, con tus libros sincronizados entre todos tus dispositivos.</p>
-          <a class="btn ghost small" href="./">Abrir la web</a>
+          <a class="btn ghost small" href="./?entrar">Abrir la web</a>
         </div>
       </div>
     </div>
@@ -342,7 +354,7 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
 <footer>
   <div class="wrap">
     <span>Hecho con ☕ y muchos libros · Marcapaginapp</span>
-    <nav aria-label="Enlaces"><a href="./">Abrir la app</a><a href="privacidad.html">Privacidad</a><a href="mailto:amrubioinfor@gmail.com">Contacto</a></nav>
+    <nav aria-label="Enlaces"><a href="./?entrar">Abrir la app</a><a href="privacidad.html">Privacidad</a><a href="mailto:amrubioinfor@gmail.com">Contacto</a></nav>
   </div>
 </footer>
 
