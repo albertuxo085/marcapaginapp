@@ -65,6 +65,16 @@ Plan B a mano: Cloudflare → Workers y Pages → `marcapaginapp` → «Crear un
 
 Las Edge Functions se cambian en el panel de Supabase (Edge Functions → la función → Code) o con la CLI de Supabase.
 
+## App de Android (APK)
+
+Es una TWA (la web dentro de una app) generada con PWABuilder: paquete `dev.pages.marcapaginapp.twa`.
+Como abre la web publicada, **los cambios de la web llegan solos a la app**; no hace falta volver a generarla.
+- `.well-known/assetlinks.json` (en el repositorio) une la web con la app para que se abra sin barra del navegador.
+- La clave de firma (`signing.keystore` + contraseñas) la guarda el dueño en `Documentos\Marcapaginapp-android`.
+  **Nunca al repositorio** (está en `.gitignore`). Sin ella no se pueden publicar actualizaciones en Google Play.
+- Para regenerarla: pwabuilder.com → URL de la web → Package For Stores → Google Play, **usando la clave existente**
+  («Use mine» en la firma) para que la huella de `assetlinks.json` siga valiendo.
+
 ## Normas acordadas con el dueño
 
 - No compartir archivos de libros con derechos de autor entre usuarios (los EPUB/PDF son privados de cada uno).
