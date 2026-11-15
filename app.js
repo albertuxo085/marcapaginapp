@@ -933,6 +933,7 @@ function renderSheet(){
   else if(openId.startsWith('p:'))html=sheetPerson(openId.slice(2));
   else if(openId.startsWith('c:'))html=sheetChat(openId.slice(2));
   else if(openId==='admin')html=sheetAdmin();
+  else if(openId==='gplay')html=sheetGplay();
   else{const b=S&&S.books.find(x=>x.id===openId);if(b)html=sheetBook(b)}
   if(!html){openId=null;w.hidden=true;return}
   // Los avisos en tiempo real repintan la ficha: se conserva lo que el lector esté escribiendo
@@ -1064,7 +1065,9 @@ document.addEventListener('click',e=>{
   if('goauth' in d){openId=null;return showAuth()}
   if('pushfix' in d)return pushFix();
   if(d.hide!==undefined){const b=S&&S.books.find(x=>x.id===openId);if(b)setHidden(b,d.hide==='1');return}
-  if('gplay' in d)return importPlayBooks();
+  if('gplay' in d){if(!GOOGLE_CLIENT_ID)return importPlayBooks();if(!NATIVE)loadGis().catch(()=>{}); // se va cargando mientras se lee el aviso
+    openId='gplay';armed=null;return renderSheet()}
+  if('gplaygo' in d){openId=null;renderSheet();return importPlayBooks()}
   if('updreload' in d)return location.reload();
   if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
   if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
@@ -1347,6 +1350,23 @@ async function fetchPlayBooks(token){
        rating:st==='read'?rating:0,page:st==='read'?p:0,gbid:v.id});
   }).filter(b=>b.title&&b.title!=='undefined');
 }
+// Antes de abrir Google se explica su aviso de «app no verificada» (el permiso de Libros es «sensible»
+// y la app no ha pasado la verificación de Google), para que nadie se asuste y se quede a medias.
+function sheetGplay(){
+  return `<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">Traer de Google Play Libros</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
+  <div class="stack-10">
+    <p>Se abrirá Google para que le des permiso de <b>solo lectura</b> a tu biblioteca. Tu contraseña no pasa por Marcapaginapp.</p>
+    <p>Puede que Google te diga <b>«Google no ha verificado esta aplicación»</b>. Es normal: Marcapaginapp es pequeñita y no ha pasado su revisión. Para seguir:</p>
+    <ol class="stack-8" style="padding-left:1.3em;margin:0">
+      <li>Pulsa <b>Configuración avanzada</b>.</li>
+      <li>Pulsa <b>Ir a marcapaginapp.pages.dev (no seguro)</b>.</li>
+      <li>Marca el permiso de tus libros y pulsa <b>Continuar</b>.</li>
+    </ol>
+    <p class="muted small">Solo se leen tus estanterías una vez, y el permiso se retira en cuanto terminan de llegar los libros.</p>
+    <button class="btn wide" data-gplaygo>Continuar a Google</button>
+    <button class="btn ghost wide" data-close>Ahora no</button>
+  </div>`;
+}
 async function importPlayBooks(){
   if(!GOOGLE_CLIENT_ID)return toast('La importación de Google Play Libros aún no está activada');
   let token;
@@ -1355,7 +1375,9 @@ async function importPlayBooks(){
   toast('Trayendo tu biblioteca de Google Play Libros…');
   try{
     const books=await fetchPlayBooks(token);
-    try{google.accounts.oauth2.revoke(token,()=>{})}catch(e){} // el permiso solo se usa una vez
+    // El permiso solo se usa una vez: se retira (también en la app nativa, donde no se carga la librería de Google)
+    fetch('https://oauth2.googleapis.com/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'token='+encodeURIComponent(token)}).catch(()=>{});
     if(!books.length)return toast('No hay libros en tu biblioteca de Google Play Libros');
     const had=S&&S.books.length&&!S.sample;
     const res=had?mergeImport(S.books,books):{books,added:books.length};
