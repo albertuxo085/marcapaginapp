@@ -2,6 +2,11 @@
 node_modules/
 _site/
 .env
+# Claves de firma de la app de Android: nunca al repositorio
+*.keystore
+*.jks
+signing-key-info.txt
+android/
 *.local
 Thumbs.db
 .DS_Store

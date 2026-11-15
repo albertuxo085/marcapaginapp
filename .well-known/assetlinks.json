@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.pages.marcapaginapp.twa",
+        "sha256_cert_fingerprints": ["1B:AA:61:41:55:D0:3B:5E:5E:E8:6E:D6:E8:19:B9:2A:97:14:74:EA:CE:D0:24:2E:68:5F:4F:C6:C5:E4:3F:22"]
+      }
+    }]
