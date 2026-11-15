@@ -9,9 +9,15 @@ const STORE='marcapaginas.v1';
    La app de Android abre la web con referrer «android-app://…»; se recuerda en esta sesión porque al recargar se pierde.
    Además, la app y la versión instalada van sin barra del navegador (display-mode standalone). */
 const IN_APP=(()=>{try{
-  if(document.referrer.startsWith('android-app://'))sessionStorage.setItem('marcapaginas.app','1');
+  if(document.referrer.startsWith('android-app://')||new URLSearchParams(location.search).has('apk'))sessionStorage.setItem('marcapaginas.app','1');
   return sessionStorage.getItem('marcapaginas.app')==='1'||matchMedia('(display-mode: standalone)').matches
     ||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true}catch(e){return false}})();
+// ¿Es la APK (y no la web instalada desde Chrome)? Y qué versión de APK: las APK nuevas abren la web con «?apk=N»
+// (se pone en PWABuilder al generarlas); la primera no lo lleva, así que es la 1.
+const IS_TWA=(()=>{try{return sessionStorage.getItem('marcapaginas.app')==='1'}catch(e){return false}})();
+const APK_VER=(()=>{try{const v=new URLSearchParams(location.search).get('apk');if(v)sessionStorage.setItem('marcapaginas.apkv',v);
+  return +(sessionStorage.getItem('marcapaginas.apkv')||1)||1}catch(e){return 1}})();
+const APK_PACKAGE='dev.pages.marcapaginapp.twa';
 const APK_URL='descargas/marcapaginapp.apk';
 const IS_ANDROID=/Android/i.test(navigator.userAgent);
 // El botón de descargar la app solo sale en la web (nunca dentro de la app) y no en iPhone/iPad, donde no sirve
@@ -1014,6 +1020,8 @@ document.addEventListener('click',e=>{
   if('close' in d){openId=null;armed=null;return renderSheet()}
   if('logout' in d){openId=null;sb.auth.signOut();return}
   if('goauth' in d){openId=null;return showAuth()}
+  if('pushfix' in d)return pushFix();
+  if('updreload' in d)return location.reload();
   if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
   if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
   if(d.like)return toggleLike(d.like);
@@ -1098,6 +1106,14 @@ document.addEventListener('submit',async e=>{
     const ev=feed.find(x=>x.id===f.dataset.cform);if(ev){ev.comments.push({user_id:me.id,text,created_at:new Date().toISOString()});renderFriends()}
     const {error}=await sb.from('comments').insert({event_id:f.dataset.cform,text});
     if(error)toast('No se ha podido enviar el comentario');scheduleReload();return}
+  if(f.matches('[data-admbcast]')){e.preventDefault();
+    const text=$('#adm-bc').value.trim().slice(0,140);if(!text)return toast('Escribe el texto del aviso');
+    if(armed!=='bcast'){armed='bcast';const keep=text;renderSheet();$('#adm-bc').value=keep;return}
+    armed=null;const btn=f.querySelector('button');btn.disabled=true;btn.textContent='Enviando…';
+    const {data,error}=await sb.functions.invoke('notify',{body:{action:'broadcast',text}});
+    let msg=data&&data.error;if(error&&!msg){try{msg=(await error.context.json()).error}catch(x){msg='No se ha podido enviar'}}
+    renderSheet();
+    return toast(msg||`Aviso enviado a ${data.pushed} ${data.pushed===1?'dispositivo':'dispositivos'} de ${data.people} ${data.people===1?'persona':'personas'}`)}
   if(f.matches('[data-admform]')){e.preventDefault();
     const email=$('#adm-mail').value.trim();if(!email)return;
     return adminCall({action:'set_email',id:f.dataset.admform,email},'Correo cambiado. Ya puede entrar con '+email)}
@@ -1281,6 +1297,17 @@ async function autoPush(){
   }
   refreshPush();
 }
+// Al tocar «Notificaciones desactivadas»: primero se vuelve a pedir el permiso (Android deja preguntar una segunda vez);
+// si ya no se puede, en la APK se intenta abrir la pantalla de notificaciones de la app en los ajustes de Android.
+async function pushFix(){
+  try{if(await Notification.requestPermission()==='granted')return pushOn()}catch(e){}
+  if(IS_TWA&&IS_ANDROID){
+    location.href=`intent:#Intent;action=android.settings.APP_NOTIFICATION_SETTINGS;S.android.provider.extra.APP_PACKAGE=${APK_PACKAGE};S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
+    return}
+  toast('Sigue los pasos del aviso para activarlas');
+}
+// Al volver a la app (por ejemplo, desde los ajustes de Android) se comprueba si ya hay permiso y, si lo hay, se apunta el dispositivo
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='cloud'&&me&&pushCapable()&&pushState!=='on')autoPush()});
 // Cómo desbloquear las notificaciones: en la app de Android es en los ajustes del móvil; en la web, en los del navegador
 const pushBlockedHelp=()=>IN_APP&&IS_ANDROID
   ?'Están desactivadas para la app. Para activarlas: <b>Ajustes del móvil → Aplicaciones → Marcapaginapp → Notificaciones</b> y activa «Permitir notificaciones». Después vuelve a abrir la app.'
@@ -1293,8 +1320,8 @@ function renderPushCta(){
   const html=can&&pushState==='off'&&Notification.permission==='default'?`<div class="apk-banner"><button class="cta-main" data-pushon><span aria-hidden="true">🔔</span><span><b>Activa las notificaciones</b>
     <small>Para enterarte al momento cuando un amigo te escriba, aunque tengas la app cerrada.</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`
     // Bloqueadas: dentro de la app se explica cómo activarlas en Android (en la web solo en «Mensajes» y la cuenta)
-    :can&&pushState==='denied'&&IN_APP?`<div class="apk-banner"><div class="cta-main"><span aria-hidden="true">🔕</span><span><b>Notificaciones desactivadas</b>
-    <small>${pushBlockedHelp()}</small></span></div><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
+    :can&&pushState==='denied'&&IN_APP?`<div class="apk-banner"><button class="cta-main" data-pushfix><span aria-hidden="true">🔕</span><span><b>Notificaciones desactivadas · Toca para activarlas</b>
+    <small>Si no se abre nada: ${pushBlockedHelp()}</small></span></button><button class="x" data-pushno aria-label="Ahora no">✕</button></div>`:'';
   const m=$('#push-cta-m'),l=$('#push-cta-l');
   if(m)m.innerHTML=html;if(l)l.innerHTML=IN_APP||IS_ANDROID?html:'';
 }
@@ -1365,6 +1392,11 @@ function sheetAdmin(){
     :'<li class="muted">Cargando usuarios…</li>';
   return `<div class="grab"></div><div class="adm-head"><div class="stack-8"><h2>Administración</h2><p class="muted small">${adminUsers?adminUsers.length+' cuentas':''}</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
     <button class="btn link" data-adm-back>← Volver a tu cuenta</button>
+    <section class="stack-8 adm-box"><h3>📣 Avisar a todos</h3>
+      <p class="muted small">Manda una notificación a todos los móviles y ordenadores con los avisos activados. Úsalo para anunciar una versión nueva de la app o una novedad importante.</p>
+      <form class="stack-8" data-admbcast><label for="adm-bc" class="sr">Texto del aviso</label>
+        <textarea id="adm-bc" rows="2" maxlength="140">Hay una versión nueva de Marcapaginapp. Ábrela para actualizar.</textarea>
+        <button class="btn">${armed==='bcast'?'Pulsa otra vez para enviarlo a todos':'Enviar a todos'}</button></form></section>
     <p class="muted small">Las contraseñas no se ven ni se escriben aquí: con «Enviar correo de nueva contraseña», cada persona elige la suya.</p>
     <ul class="adm-list">${list}</ul>`;
 }
@@ -1809,4 +1841,31 @@ go(location.hash.slice(1));
 window.addEventListener('hashchange',()=>go(location.hash.slice(1)));
 renderAll();
 boot();
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(()=>{});
+
+/* ---------- Actualizaciones ----------
+   1. Web: cada cambio publicado llega solo; si la app estaba abierta, se avisa con «Hay una versión nueva · Actualizar».
+   2. APK: si hay una APK más nueva (descargas/version.json) que la instalada, «Nueva versión de la app · Actualizar» la descarga
+      y Android la instala encima, sin perder nada (misma firma). */
+let updWeb=false,updApk=null;
+function watchUpdates(reg){
+  let had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}updWeb=true;renderUpdate()});
+  const check=()=>{reg.update().catch(()=>{});checkApk()};
+  setInterval(check,30*60e3);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+  checkApk();
+}
+async function checkApk(){
+  if(!IS_TWA)return;
+  try{const v=await fetch('descargas/version.json',{cache:'no-store'}).then(r=>r.json());
+    updApk=+v.apk>APK_VER?v:null;renderUpdate()}catch(e){}
+}
+function renderUpdate(){
+  const box=$('#upd-banner');if(!box)return;
+  if(updApk)box.innerHTML=`<a class="cta-main" href="${APK_URL}" download="Marcapaginapp.apk"><span aria-hidden="true">📲</span><span><b>Nueva versión de la app · Actualizar</b>
+    <small>${esc(updApk.notas||'Toca para descargarla. Al abrirla, Android la instala encima y no pierdes nada.')}</small></span></a>`;
+  else if(updWeb)box.innerHTML=`<button class="cta-main" data-updreload><span aria-hidden="true">✨</span><span><b>Hay una versión nueva · Actualizar</b>
+    <small>Toca para cargar las últimas novedades.</small></span></button>`;
+  box.hidden=!(updApk||updWeb);
+}

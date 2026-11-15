@@ -6,6 +6,7 @@
 //     (si te escriben cinco seguidos, llega un solo correo) y si no ha desactivado los correos.
 // La notificación lleva quién escribe y el principio del mensaje, cifrados para ese dispositivo (RFC 8291),
 // y al tocarla abre la app en Mensajes.
+// Además, action «broadcast» (solo administradores): aviso a todos, p. ej. «Hay una versión nueva».
 // Secretos necesarios para el correo (Edge Functions → Secrets): GMAIL_USER y GMAIL_APP_PASSWORD.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
@@ -123,6 +124,24 @@ Deno.serve(async (req) => {
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     const { data: who } = await admin.auth.getUser(token);
     if (!who?.user) return json({ error: 'Sin sesión' }, 401);
+
+    // «Avisar a todos» (solo administradores): notificación a todos los dispositivos apuntados,
+    // por ejemplo para anunciar una versión nueva de la app. Al tocarla se abre la app.
+    if (body.action === 'broadcast') {
+      const { data: isAdm } = await admin.from('admins').select('user_id').eq('user_id', who.user.id).maybeSingle();
+      if (!isAdm) return json({ error: 'No eres administrador' }, 403);
+      const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (!text) return json({ error: 'Falta el texto del aviso' }, 400);
+      const note = { title: '📣 Marcapaginapp', body: text, tag: 'anuncio', url: './', at: new Date().toISOString() };
+      const { data: subs } = await admin.from('push_subs').select('endpoint,p256dh,auth,user_id');
+      let pushed = 0;
+      const people = new Set<string>();
+      await Promise.all((subs || []).map(async (s) => {
+        try { if (await sendPush(s, note)) { pushed++; people.add(s.user_id); } } catch (e) { console.error(e); }
+      }));
+      return json({ ok: true, pushed, people: people.size });
+    }
+
     const { data: m } = await admin.from('messages').select('*').eq('id', body.id).maybeSingle();
     if (!m || m.sender !== who.user.id) return json({ error: 'Mensaje no válido' }, 400);
     if (m.read_at) return json({ ok: true, skipped: 'ya leído' });

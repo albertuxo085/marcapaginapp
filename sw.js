@@ -31,7 +31,7 @@ self.addEventListener('push', e => {
     tag: p.tag || 'mensajes',
     renotify: true,
     timestamp: p.at ? Date.parse(p.at) : Date.now(),
-    data: { url: './#mensajes' },
+    data: { url: p.url || './#mensajes' },
   }));
 });
 // Al tocar el aviso se abre la app en «Mensajes» (o se trae al frente si ya estaba abierta)
