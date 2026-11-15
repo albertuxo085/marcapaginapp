@@ -7,6 +7,17 @@
 <meta name="apple-mobile-web-app-title" content="Marcapaginapp">
 <meta name="description" content="Apunta lo que lees, mira qué leen tus amigos y cumple tu reto del año.">
 <meta name="theme-color" content="#0F6E66">
+<!-- Vista previa al compartir el enlace (WhatsApp, Telegram, Facebook, X…) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Marcapaginapp">
+<meta property="og:title" content="Marcapaginapp · Tu año lector">
+<meta property="og:description" content="Apunta lo que lees, comparte con tus amigos y descubre tu año lector.">
+<meta property="og:url" content="https://marcapaginapp.pages.dev/">
+<meta property="og:image" content="https://marcapaginapp.pages.dev/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
 <script>/* Tema elegido por el lector, aplicado antes de pintar para que no parpadee */
 try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -104,6 +115,7 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
 
     <section class="view" id="v-leyendo" aria-labelledby="h-leyendo">
       <div class="v-head"><p class="eyebrow" id="today"></p><h1 id="h-leyendo">Hola</h1></div>
+      <button class="year-banner" id="year-banner" data-year hidden><span aria-hidden="true">✨</span><span><b>Ya está aquí tu año lector <span id="year-banner-y"></span></b><small>Mira tu resumen y compártelo con tus amigos</small></span></button>
       <section class="card dash" id="dash" aria-labelledby="h-dash"></section>
       <h2 class="m0">Leyendo ahora</h2>
       <div class="split">
@@ -178,6 +190,13 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
     <button class="rd-btn" data-rdfont="-1" aria-label="Letra más pequeña">A−</button><button class="rd-btn" data-rdfont="1" aria-label="Letra más grande">A+</button></div>
   <div id="rd-area" class="rd-area"></div>
   <div class="rd-foot"><button class="rd-btn" data-rdprev aria-label="Página anterior">‹</button><span id="rd-pos" class="small muted num" aria-live="polite"></span><button class="rd-btn" data-rdnext aria-label="Página siguiente">›</button></div>
+</div>
+<div id="story" class="story" role="dialog" aria-modal="true" aria-label="Tu año lector" hidden>
+  <div class="st-bars" id="st-bars" aria-hidden="true"></div>
+  <div class="st-top"><span id="st-pos" class="sr" aria-live="polite"></span><button class="st-ic" data-stpause aria-label="Pausar">❚❚</button><button class="st-ic" data-stclose aria-label="Cerrar el resumen">✕</button></div>
+  <button class="st-zone prev" data-stprev aria-label="Pantalla anterior"></button>
+  <button class="st-zone next" data-stnext aria-label="Pantalla siguiente"></button>
+  <div class="st-slide" id="st-slide" aria-live="polite"></div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 

@@ -252,6 +252,10 @@ function renderSearch(){
 function renderStats(){
   const r=readIn(S.books);
   $('#year-l').textContent=String(YEAR);
+  // En diciembre y enero, aviso en «Leyendo» de que ya está el resumen del año
+  const sy=storyYear(),ban=$('#year-banner');
+  ban.hidden=!((TODAY.getMonth()===11||TODAY.getMonth()===0)&&readIn(S.books,sy).length&&!S.sample);
+  $('#year-banner-y').textContent=String(sy);
   const pages=r.reduce((s,b)=>s+(+b.pages||0),0),rated=r.filter(b=>b.rating);
   const avg=rated.length?(rated.reduce((s,b)=>s+b.rating,0)/rated.length).toLocaleString('es-ES',{maximumFractionDigits:1}):'–';
   $('#stats').innerHTML=`<div class="stat"><b>${r.length}</b><span>libros</span></div><div class="stat"><b>${pages.toLocaleString('es-ES')}</b><span>páginas</span></div><div class="stat"><b>${avg}</b><span>nota media</span></div>`;
@@ -373,50 +377,215 @@ $('#avatar-file').addEventListener('change',async e=>{
   avatars[me.id]=url;toast('Foto de perfil actualizada');renderAll();
 });
 /* Tu año lector: resumen de lo leído este año, para verlo y compartirlo */
-function yearStats(){
-  const r=readIn(S.books),pages=r.reduce((s,b)=>s+(+b.pages||0),0),rated=r.filter(b=>b.rating);
+// En enero todavía se enseña el año que acaba de terminar (si hay algo leído en él)
+const storyYear=()=>TODAY.getMonth()===0&&S&&readIn(S.books,YEAR-1).length?YEAR-1:YEAR;
+const fmtN=n=>Math.round(n).toLocaleString('es-ES');
+const MONTH_NAMES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const firstAuthor=b=>(b.author||'').split(',')[0].trim();
+function yearStats(yr=YEAR){
+  const r=readIn(S.books,yr),pages=r.reduce((s,b)=>s+(+b.pages||0),0),rated=r.filter(b=>b.rating);
   const byMonth=Array(12).fill(0);r.forEach(b=>byMonth[+b.dateRead.slice(5,7)-1]++);
   const bestM=byMonth.indexOf(Math.max(...byMonth));
-  const authors={};r.forEach(b=>{const a=(b.author||'').split(',')[0].trim();if(a)authors[a]=(authors[a]||0)+1});
+  const authors={};r.forEach(b=>{const a=firstAuthor(b);if(a)authors[a]=(authors[a]||0)+1});
   const topAuthor=Object.entries(authors).sort((a,b)=>b[1]-a[1])[0];
-  // Racha más larga: días seguidos con algo apuntado este año
-  const days=[...new Set(S.log||[])].filter(d=>d.startsWith(String(YEAR))).sort();let best=0,cur=0,prev=null;
+  // Racha más larga: días seguidos con algo apuntado ese año
+  const days=[...new Set(S.log||[])].filter(d=>d.startsWith(String(yr))).sort();let best=0,cur=0,prev=null;
   days.forEach(d=>{const t=Date.parse(d+'T12:00');cur=prev&&t-prev<=864e5+1e6?cur+1:1;best=Math.max(best,cur);prev=t});
   const withPages=r.filter(b=>b.pages);
-  return {r,pages,avg:rated.length?rated.reduce((s,b)=>s+b.rating,0)/rated.length:0,
-    five:r.filter(b=>b.rating===5),bestM,bestMn:byMonth[bestM],topAuthor:topAuthor&&topAuthor[1]>1?topAuthor:null,best,
+  // Libro del año: la mejor nota; si hay empate, el que se terminó más tarde
+  const top=[...rated].sort((a,b)=>b.rating-a.rating||String(b.dateRead).localeCompare(String(a.dateRead)));
+  return {yr,r,pages,byMonth,rated:rated.length,avg:rated.length?rated.reduce((s,b)=>s+b.rating,0)/rated.length:0,
+    five:r.filter(b=>b.rating===5),top,bestM,bestMn:byMonth[bestM],topAuthor:topAuthor&&topAuthor[1]>1?topAuthor:null,
+    authorsN:Object.keys(authors).length,best,withPages:withPages.length,hours:pages*1.5/60,
     longest:[...withPages].sort((a,b)=>b.pages-a.pages)[0],shortest:[...withPages].sort((a,b)=>a.pages-b.pages)[0],
     paper:r.filter(b=>b.format==='paper'||b.format==='both').length,ebook:r.filter(b=>b.format==='ebook'||b.format==='both').length,
-    dnf:S.books.filter(b=>b.status==='dnf'&&String(b.dateDnf||'').startsWith(String(YEAR))).length};
+    dnf:S.books.filter(b=>b.status==='dnf'&&String(b.dateDnf||'').startsWith(String(yr))).length};
 }
-const MONTH_NAMES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-function sheetYear(){
-  const y=yearStats(),fmt=n=>n.toLocaleString('es-ES');
-  if(!y.r.length)return `<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">Tu año lector ${YEAR}</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
-    <p class="muted">Aún no has terminado ningún libro este año. ¡Tu resumen te espera!</p>`;
-  const fact=(big,small)=>`<div class="yfact"><b class="num">${big}</b><span>${small}</span></div>`;
-  return `<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">Tu año lector ${YEAR}</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
-  <div class="year-hero"><b class="num">${y.r.length}</b><span>${y.r.length===1?'libro terminado':'libros terminados'}</span>
-    <p>${fmt(y.pages)} páginas, unas ${fmt(Math.round(y.pages/Math.max(1,Math.ceil((TODAY-new Date(YEAR,0,1))/864e5))))} al día</p></div>
-  <div class="yfacts">
-    ${y.avg?fact(y.avg.toLocaleString('es-ES',{maximumFractionDigits:1})+' ★','nota media'):''}
-    ${y.bestMn?fact(MONTH_NAMES[y.bestM],`tu mejor mes (${y.bestMn} ${y.bestMn===1?'libro':'libros'})`):''}
-    ${y.best>1?fact(y.best+' días','tu racha más larga'):''}
-    ${y.topAuthor?fact(esc(y.topAuthor[0]),`tu autor del año (${y.topAuthor[1]} libros)`):''}
-    ${y.paper||y.ebook?fact(`${y.paper} / ${y.ebook}`,'en papel / en electrónico'):''}
-    ${y.dnf?fact(y.dnf,y.dnf===1?'libro que no te enganchó':'libros que no te engancharon'):''}
-  </div>
-  ${y.five.length?`<section class="stack-10"><h3>Tus libros de 5 estrellas</h3><div class="cover-pick">${y.five.slice(0,12).map(b=>`<button data-open="${b.id}" aria-label="${esc(b.title)}">${cover(b)}</button>`).join('')}</div></section>`:''}
-  ${y.longest&&y.shortest&&y.longest!==y.shortest?`<p class="muted small">El más largo: <b style="color:var(--fg)">${esc(y.longest.title)}</b> (${fmt(y.longest.pages)} pág.). El más corto: <b style="color:var(--fg)">${esc(y.shortest.title)}</b> (${fmt(y.shortest.pages)} pág.).</p>`:''}
-  <button class="btn wide" data-shareyear>Compartir mi resumen</button>`;
+// Perfil lector: el primero que encaje, de más llamativo a más tranquilo
+function readerType(y){
+  const n=y.r.length,avgP=y.withPages?y.pages/y.withPages:0;
+  if(n>=50)return ['📚','Devoralibros','Lees más deprisa de lo que salen las novedades.'];
+  if(y.topAuthor&&y.topAuthor[1]>=3)return ['💛','Fidelidad absoluta',`Cuando algo te gusta, repites. ${y.topAuthor[0]} lo sabe.`];
+  if(y.best>=30)return ['🔥','Constancia de hierro',`${y.best} días seguidos leyendo. Ni un hueco.`];
+  if(y.withPages>=3&&avgP>=450)return ['🧱','Amor por los tochos','Los libros largos no te asustan: te enamoran.'];
+  if(y.rated>=3&&y.avg>=4.3)return ['🌟','Corazón generoso','Sabes ver lo mejor de cada libro.'];
+  if(y.rated>=3&&y.avg<=3)return ['🧐','Paladar exigente','Las cinco estrellas hay que ganárselas.'];
+  if(n>=5&&y.authorsN===n)return ['🧭','Espíritu explorador','Ni un autor repetido en todo el año.'];
+  if(y.ebook>=3&&y.ebook>y.paper*2)return ['📱','Alma digital','Tu biblioteca entera cabe en el bolsillo.'];
+  if(y.paper>=3&&y.paper>y.ebook*2)return ['📖','Fe en el papel','Nada como pasar páginas de verdad.'];
+  return ['☕','Lectura sin prisa','Cada libro a su ritmo, y con un café al lado.'];
+}
+// Cuántos libros han terminado tus amigos ese año (solo con cuenta y si tienes amigos)
+function friendsYear(yr,mine){
+  if(mode!=='cloud'||!me)return null;
+  const rows=friendIds().filter(id=>libs[id]).map(id=>({id,n:readIn(libs[id].books,yr).length}));
+  if(!rows.length)return null;
+  rows.push({id:me.id,n:mine});rows.sort((a,b)=>b.n-a.n);
+  return {rows,total:rows.reduce((s,x)=>s+x.n,0),pos:rows.findIndex(x=>x.id===me.id)+1};
+}
+
+// Enlace que se comparte: la portada de la app (para que quien lo vea se cree su cuenta)
+const APP_URL='https://marcapaginapp.pages.dev/';
+function shareText(y,type){
+  return `📚 Mi año lector ${y.yr}: ${y.r.length} ${y.r.length===1?'libro':'libros'}${y.pages?` y ${fmtN(y.pages)} páginas`:''}. Mi perfil lector: ${type}. ¿Y el tuyo? Descúbrelo en Marcapaginapp`}
+async function copyShare(){
+  const y=yearStats(storyYear()),t=shareText(y,readerType(y)[1])+' '+APP_URL;
+  try{await navigator.clipboard.writeText(t);toast('Copiado: pégalo donde quieras')}catch(e){toast('No se ha podido copiar')}
+}
+/* Tu año lector en «historias»: pantallas a todo color que pasan solas (o tocando) y una imagen para compartir */
+let story=null;
+function storySlides(){
+  const yr=storyYear(),y=yearStats(yr),n=y.r.length,who=me&&names[me.id]?names[me.id].split(' ')[0]:'';
+  const S1=(bg,ink,html,card=false)=>({bg,ink,html,card});
+  const sl=[S1('#0F6E66','#fff',`<p class="st-k">Marcapaginapp</p><h2 class="st-title">Tu año lector<span>${yr}</span></h2>
+    <p class="st-p">${who?esc(who)+', vamos':'Vamos'} a repasar todo lo que has leído.</p><p class="st-hint">Toca a la derecha para avanzar</p>`)];
+  if(!n){sl.push(S1('#F2C94C','#3A2E00',`<p class="st-k">${yr}</p><h2 class="st-title">Aún no hay libros terminados</h2>
+    <p class="st-p">Cuando termines tu primer libro de ${yr}, aquí aparecerá tu resumen. ¡Te espera!</p><button class="st-btn" data-stclose>Cerrar</button>`));sl[1].last=true;return sl}
+  const goal=S.goal||0,goalTxt=!goal?'':n>=goal?`Tu reto era ${goal}. ¡Cumplido${n>goal?`, y con ${n-goal} de propina`:''}! 🎉`
+    :yr===YEAR&&TODAY.getMonth()<11?`Tu reto es ${goal}: te faltan ${goal-n}. ¡Aún hay tiempo!`:`Tu reto era ${goal}. Te quedaste a ${goal-n}: el año que viene, a por ello.`;
+  sl.push(S1('#F2C94C','#3A2E00',`<p class="st-k">En ${yr} has terminado</p><p class="st-num">${n}</p><p class="st-unit">${n===1?'libro':'libros'}</p><p class="st-p">${goalTxt}</p>`));
+  if(y.pages){const h=Math.round(y.hours),d=Math.floor(h/24);
+    sl.push(S1('#7A2E3A','#fff',`<p class="st-k">Eso son</p><p class="st-num">${fmtN(y.pages)}</p><p class="st-unit">páginas</p>
+      <p class="st-p">Unas <b>${fmtN(h)} horas</b> leyendo${d>=1?`: más de ${d} ${d===1?'día entero':'días enteros'} sin parar`:''}.</p><p class="st-note">Calculado a minuto y medio por página.</p>`))}
+  if(y.bestMn){const max=Math.max(...y.byMonth);
+    sl.push(S1('#3B3F7A','#fff',`<p class="st-k">Tu mejor mes fue</p><p class="st-word">${MONTH_NAMES[y.bestM]}</p>
+      <p class="st-p">con ${y.bestMn} ${y.bestMn===1?'libro terminado':'libros terminados'}.</p>
+      <div class="st-chart" aria-hidden="true">${y.byMonth.map((c,i)=>`<div><i style="height:${c?Math.max(8,Math.round(c/max*100)):3}%"${i===y.bestM?' class="on"':''}></i><span>${MONTHS[i]}</span></div>`).join('')}</div>`))}
+  if(y.topAuthor)sl.push(S1('#5E4B8B','#fff',`<p class="st-k">Tu autor del año</p><p class="st-word">${esc(y.topAuthor[0])}</p><p class="st-p">${y.topAuthor[1]} libros suyos en ${yr}.</p>`));
+  else if(y.authorsN>1)sl.push(S1('#5E4B8B','#fff',`<p class="st-k">Has leído a</p><p class="st-num">${y.authorsN}</p><p class="st-unit">autores distintos</p><p class="st-p">Ni uno repetido. ¡Qué variedad!</p>`));
+  if(y.best>1)sl.push(S1('#C8553D','#fff',`<p class="st-k">Tu racha más larga</p><p class="st-num">${y.best}</p><p class="st-unit">días seguidos leyendo</p>`));
+  if(y.top.length){const b=y.top[0],more=y.five.filter(x=>x!==b).slice(0,4);
+    sl.push(S1('#16302B','#C9E4CA',`<p class="st-k">Tu libro del año</p><div class="st-cover">${cover(b)}</div>
+      <p class="st-book"><b>${esc(b.title)}</b><span>${esc(b.author)}</span></p><p class="st-stars" aria-label="${b.rating} de 5">${'★'.repeat(b.rating)}</p>
+      ${more.length?`<p class="st-note">También te encantaron:</p><div class="st-more">${more.map(cover).join('')}</div>`:''}`))}
+  if(y.longest&&y.shortest&&y.longest!==y.shortest)sl.push(S1('#0E6E8C','#fff',`<p class="st-k">De punta a punta</p>
+    <div class="st-pair"><div><span>El más largo</span><b>${esc(y.longest.title)}</b><em>${fmtN(y.longest.pages)} págs.</em></div>
+    <div><span>El más corto</span><b>${esc(y.shortest.title)}</b><em>${fmtN(y.shortest.pages)} págs.</em></div></div>`));
+  const [emo,type,desc]=readerType(y);
+  sl.push(S1('#F2C94C','#3A2E00',`<p class="st-k">Tu perfil lector es…</p><p class="st-emo" aria-hidden="true">${emo}</p><p class="st-word">${type}</p><p class="st-p">${esc(desc)}</p>`));
+  const fy=friendsYear(yr,n);
+  if(fy)sl.push(S1('#0F6E66','#fff',`<p class="st-k">Con tus amigos</p><p class="st-p">Entre todos habéis terminado</p><p class="st-num">${fy.total}</p><p class="st-unit">libros en ${yr}</p>
+    <ol class="st-rank">${fy.rows.slice(0,5).map((x,i)=>`<li${x.id===me.id?' class="me"':''}><span>${i+1}</span>${avatar(x.id)}<b>${esc(nameOf(x.id))}</b><em>${x.n}</em></li>`).join('')}</ol>
+    ${fy.pos>5?`<p class="st-note">Tú vas en el puesto ${fy.pos} de ${fy.rows.length}.</p>`:''}`));
+  const txt=encodeURIComponent(shareText(y,type)),url=encodeURIComponent(APP_URL),both=encodeURIComponent(shareText(y,type)+' '+APP_URL);
+  const net=(href,label,icon)=>`<a class="st-net" href="${href}" target="_blank" rel="noopener" aria-label="Compartir en ${label}">${icon}<span>${label}</span></a>`;
+  sl.push(S1('#16302B','#fff',`<p class="st-k">Tu resumen de ${yr}</p><div class="st-card" id="st-card"><p class="st-note">Preparando la imagen…</p></div>
+    <div class="st-actions"><button class="st-btn" data-stshare>Compartir imagen</button><button class="st-btn ghost" data-stagain>Ver otra vez</button></div>
+    <p class="st-note st-c">O comparte el enlace en tus redes:</p>
+    <div class="st-nets">
+      ${net('https://wa.me/?text='+both,'WhatsApp','<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm4.6 12.6c-.2.6-1.1 1.1-1.6 1.2-.4 0-.9.1-2.9-.7-2.4-1-4-3.4-4.1-3.6-.1-.2-1-1.3-1-2.5s.6-1.8.9-2c.2-.3.5-.3.6-.3h.5c.2 0 .4 0 .6.4l.8 1.9c.1.1.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.4.2.5.3.1.1.1.6-.1 1.2Z"/></svg>')}
+      ${net('https://t.me/share/url?url='+url+'&text='+txt,'Telegram','<svg viewBox="0 0 24 24"><path d="M21.5 4.2 18.4 19c-.2 1-.8 1.3-1.7.8l-4.7-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.8 8.8-7.9c.4-.3-.1-.5-.6-.2L6.3 12.9l-4.7-1.5c-1-.3-1-1 .2-1.5L20.1 3c.9-.3 1.6.2 1.4 1.2Z"/></svg>')}
+      ${net('https://twitter.com/intent/tweet?text='+txt+'&url='+url,'X','<svg viewBox="0 0 24 24"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.5l11.2 14.5Z"/></svg>')}
+      ${net('https://www.facebook.com/sharer/sharer.php?u='+url,'Facebook','<svg viewBox="0 0 24 24"><path d="M14 8V6.3c0-.8.2-1.3 1.4-1.3H17V2h-2.5C11.6 2 10.6 3.6 10.6 6v2H8.5v3h2.1v11H14V11h2.6l.4-3H14Z"/></svg>')}
+      <button class="st-net" data-stcopy aria-label="Copiar el texto y el enlace"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Copiar</span></button>
+    </div>`,true));
+  sl[sl.length-1].last=true;
+  return sl;
+}
+const reduceMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function openStory(){
+  if(!S)return;
+  story={i:0,slides:storySlides(),paused:reduceMotion(),from:document.activeElement};
+  $('#story').hidden=false;document.body.style.overflow='hidden';
+  showSlide(0);$('#story [data-stclose]').focus();
+}
+function showSlide(i){
+  if(!story)return;const n=story.slides.length;i=Math.max(0,Math.min(n-1,i));story.i=i;
+  const s=story.slides[i],box=$('#story');
+  box.style.setProperty('--st-bg',s.bg);box.style.setProperty('--st-ink',s.ink);
+  $('#st-bars').innerHTML=story.slides.map((_,k)=>`<i class="${k<i?'done':k===i?'now':''}"><b></b></i>`).join('');
+  const el=$('#st-slide');el.innerHTML=s.html;el.classList.remove('in');void el.offsetWidth;el.classList.add('in');
+  $('#st-pos').textContent=`${i+1} de ${n}`;
+  storyPlay();
+  if(s.card)buildYearCard();
+}
+// La barra de la pantalla actual se va llenando; al acabar pasa sola a la siguiente (salvo en pausa o en la última)
+function storyPlay(){
+  if(!story)return;const fill=$('#st-bars .now b'),last=story.slides[story.i].last;
+  $('#story').classList.toggle('paused',story.paused||!!last);
+  const p=$('[data-stpause]');p.textContent=story.paused?'▶':'❚❚';p.setAttribute('aria-label',story.paused?'Seguir pasando solas':'Pausar');
+  p.hidden=!!last;
+  if(fill)fill.onanimationend=()=>{if(story&&!story.paused&&!last)showSlide(story.i+1)};
+}
+function closeStory(){
+  if(!story)return;const back=story.from;story=null;
+  $('#story').hidden=true;$('#st-slide').innerHTML='';document.body.style.overflow='';
+  if(back&&back!==document.body&&back.focus)back.focus();else document.activeElement?.blur?.();
+}
+
+/* Imagen para compartir (1080×1920, formato historia de Instagram/WhatsApp) */
+function loadImg(src,cors){return new Promise(res=>{if(!src)return res(null);const im=new Image();if(cors)im.crossOrigin='anonymous';
+  const t=setTimeout(()=>res(null),5000);im.onload=()=>{clearTimeout(t);res(im)};im.onerror=()=>{clearTimeout(t);res(null)};im.src=src.replace(/^http:/,'https:')})}
+function wrapText(ctx,text,maxW,maxLines){const words=String(text).split(/\s+/),lines=[];let cur='';
+  for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width<=maxW||!cur)cur=t;else{lines.push(cur);cur=w}}
+  if(cur)lines.push(cur);
+  if(lines.length>maxLines){lines.length=maxLines;let l=lines[maxLines-1];while(l&&ctx.measureText(l+'…').width>maxW)l=l.slice(0,-1);lines[maxLines-1]=l.trimEnd()+'…'}
+  return lines}
+function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+function drawCover(ctx,b,x,y,w,h,im){
+  const [bg,fg]=COVERS[hash(b.title)%COVERS.length];
+  ctx.save();rrect(ctx,x,y,w,h,18);ctx.clip();ctx.fillStyle=bg;ctx.fillRect(x,y,w,h);
+  ctx.fillStyle=fg;ctx.font='800 34px "Bricolage Grotesque", sans-serif';ctx.textBaseline='top';
+  wrapText(ctx,b.title,w-40,5).forEach((l,k)=>ctx.fillText(l,x+20,y+24+k*40));
+  ctx.font='700 24px "Atkinson Hyperlegible", sans-serif';ctx.globalAlpha=.8;ctx.fillText(wrapText(ctx,b.author||'',w-40,1)[0]||'',x+20,y+h-48);ctx.globalAlpha=1;
+  if(im){try{ctx.drawImage(im,x,y,w,h);ctx.getImageData(x+1,y+1,1,1)}catch(e){ctx.fillStyle=bg;ctx.fillRect(x,y,w,h)}}
+  ctx.restore();
+}
+async function yearCanvas(){
+  const yr=storyYear(),y=yearStats(yr),[emo,type]=readerType(y);
+  try{await Promise.all([document.fonts.load('800 100px "Bricolage Grotesque"'),document.fonts.load('700 40px "Atkinson Hyperlegible"'),document.fonts.load('400 40px "Atkinson Hyperlegible"')])}catch(e){}
+  const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
+  const DISP='"Bricolage Grotesque", sans-serif',BODY='"Atkinson Hyperlegible", sans-serif',YEL='#F2C94C',MINT='#C9E4CA';
+  ctx.fillStyle='#16302B';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(242,201,76,.10)';ctx.beginPath();ctx.arc(W-60,180,360,0,7);ctx.fill();ctx.beginPath();ctx.arc(80,H-120,300,0,7);ctx.fill();
+  ctx.textBaseline='alphabetic';
+  const logo=await loadImg('icons/icon-192.png');if(logo){ctx.save();rrect(ctx,80,90,96,96,24);ctx.clip();ctx.drawImage(logo,80,90,96,96);ctx.restore()}
+  ctx.fillStyle='#fff';ctx.font=`800 46px ${DISP}`;ctx.fillText('Marcapaginapp',200,154);
+  ctx.fillStyle=MINT;ctx.font=`700 64px ${DISP}`;ctx.fillText('Mi año lector',80,330);
+  ctx.fillStyle=YEL;ctx.font=`800 230px ${DISP}`;ctx.fillText(String(yr),70,540);
+  ctx.fillStyle='#fff';ctx.font=`800 150px ${DISP}`;const nTxt=String(y.r.length);ctx.fillText(nTxt,80,760);
+  const nw=ctx.measureText(nTxt).width;ctx.font=`700 54px ${BODY}`;ctx.fillText(y.r.length===1?'libro':'libros',100+nw,750);
+  ctx.fillStyle=MINT;ctx.font=`400 44px ${BODY}`;
+  ctx.fillText(y.pages?`${fmtN(y.pages)} páginas · unas ${fmtN(y.hours)} horas`:'',80,830);
+  // Portadas de los mejor valorados (o los últimos leídos)
+  const picks=(y.top.length?y.top:[...y.r].reverse()).slice(0,3);
+  const cw=290,ch=435,gap=(W-160-cw*3)/2;
+  // De una en una: cada portada recorta el lienzo y no se pueden mezclar
+  // Google Books no deja usar sus portadas en un lienzo; en ese caso se piden a través de wsrv.nl (proxy de imágenes abierto)
+  const imgs=await Promise.all(picks.map(async b=>b.cover?await loadImg(b.cover,true)||await loadImg('https://wsrv.nl/?w=600&url='+encodeURIComponent(b.cover.replace(/^https?:\/\//,'')),true):null));
+  picks.forEach((b,k)=>drawCover(ctx,b,80+k*(cw+gap),900,cw,ch,imgs[k]));
+  // Datos en tarjetas
+  const facts=[y.avg?[y.avg.toLocaleString('es-ES',{maximumFractionDigits:1})+' ★','nota media']:null,
+    y.bestMn?[MONTH_NAMES[y.bestM],'mejor mes']:null,
+    y.topAuthor?[y.topAuthor[0],'autor del año']:y.best>1?[`${y.best} días`,'racha más larga']:[String(y.authorsN),'autores distintos'],
+    [`${emo} ${type}`,'perfil lector']].filter(Boolean).slice(0,4);
+  const fw=(W-160-30)/2,fh=170;
+  facts.forEach(([big,small],k)=>{const fx=80+(k%2)*(fw+30),fy=1400+Math.floor(k/2)*(fh+28);
+    ctx.fillStyle='rgba(255,255,255,.08)';rrect(ctx,fx,fy,fw,fh,28);ctx.fill();
+    // Si no cabe, se reduce la letra antes de recortar
+    let fs=50;ctx.font=`800 ${fs}px ${DISP}`;while(fs>32&&ctx.measureText(big).width>fw-60){fs-=2;ctx.font=`800 ${fs}px ${DISP}`}
+    ctx.fillStyle='#fff';ctx.fillText(wrapText(ctx,big,fw-60,1)[0],fx+30,fy+82);
+    ctx.fillStyle=MINT;ctx.font=`400 34px ${BODY}`;ctx.fillText(small,fx+30,fy+135)});
+  ctx.fillStyle=YEL;ctx.font=`700 36px ${BODY}`;ctx.textAlign='center';ctx.fillText('marcapaginapp.pages.dev',W/2,H-70);ctx.textAlign='left';
+  return c;
+}
+let yearBlob=null;
+async function buildYearCard(){
+  yearBlob=null;const box=$('#st-card');
+  try{const c=await yearCanvas();yearBlob=await new Promise(r=>c.toBlob(r,'image/png'));
+    if(!story||!$('#st-card'))return;
+    $('#st-card').innerHTML=`<img src="${URL.createObjectURL(yearBlob)}" alt="Imagen de tu resumen: libros, páginas, portadas y tu perfil lector">`}
+  catch(e){console.error('Imagen del año:',e);if(box)box.innerHTML='<p class="st-note">No se ha podido preparar la imagen.</p>'}
 }
 async function shareYear(){
-  const y=yearStats();
-  const text=[`📚 Mi año lector ${YEAR} en Marcapaginapp`,`${y.r.length} libros · ${y.pages.toLocaleString('es-ES')} páginas`,
-    y.avg?`Nota media: ${y.avg.toLocaleString('es-ES',{maximumFractionDigits:1})} ★`:'',
-    y.five.length?`Mis 5 estrellas: ${y.five.slice(0,3).map(b=>b.title).join(', ')}`:'',location.origin].filter(Boolean).join('\n');
-  try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e.name==='AbortError')return}
-  try{await navigator.clipboard.writeText(text);toast('Resumen copiado: pégalo donde quieras')}catch(e){toast('No se ha podido compartir')}
+  const yr=storyYear();
+  if(!yearBlob)await buildYearCard();
+  if(!yearBlob)return toast('No se ha podido preparar la imagen');
+  const file=new File([yearBlob],`mi-ano-lector-${yr}.png`,{type:'image/png'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){const y=yearStats(yr);await navigator.share({files:[file],text:shareText(y,readerType(y)[1])+' '+APP_URL});return}}
+  catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(yearBlob);a.download=file.name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Imagen guardada en tus descargas');
 }
 /* Avisos: solicitudes de amistad, me gusta y comentarios en tu actividad. «Visto» se recuerda en cada dispositivo. */
 let seenNotif=0;try{seenNotif=+localStorage.getItem(STORE+'.notif')||0}catch(e){}
@@ -709,7 +878,6 @@ function renderSheet(){
   if(openId==='scan')html=sheetScan();
   else if(openId.startsWith('help'))html=sheetHelp(openId.split(':')[1]||'');
   else if(openId==='notif')html=sheetNotif();
-  else if(openId==='year')html=sheetYear();
   else if(openId==='account')html=sheetAccount();
   else if(openId.startsWith('p:'))html=sheetPerson(openId.slice(2));
   else if(openId.startsWith('c:'))html=sheetChat(openId.slice(2));
@@ -814,8 +982,14 @@ document.addEventListener('click',e=>{
   if(t.id==='bell-btn'){openId='notif';renderSheet();
     // Se marcan como vistos al abrirlos (se siguen viendo resaltados hasta cerrar)
     seenNotif=Date.now();try{localStorage.setItem(STORE+'.notif',seenNotif)}catch(e){}renderBell();return}
-  if('year' in d){openId='year';return renderSheet()}
-  if('shareyear' in d)return shareYear();
+  if('year' in d)return openStory();
+  if('stclose' in d)return closeStory();
+  if('stprev' in d)return showSlide(story.i-1);
+  if('stnext' in d)return showSlide(story.i+1);
+  if('stpause' in d){story.paused=!story.paused;return storyPlay()}
+  if('stagain' in d){story.paused=reduceMotion();return showSlide(0)}
+  if('stshare' in d)return shareYear();
+  if('stcopy' in d)return copyShare();
   if(d.person){openId='p:'+d.person;return renderSheet()}
   if(d.chat){openId='c:'+d.chat;armed=null;renderSheet();markChatRead();const i=$('#chat-in');if(i)i.focus();return}
   if('close' in d){openId=null;armed=null;return renderSheet()}
@@ -958,6 +1132,13 @@ function savePage(){
   const tot=$('#pg-total');delete inp.dataset.dirty;setProgress(b,+inp.value||0,tot?+tot.value||0:null);commit();
 }
 document.addEventListener('keydown',e=>{
+  if(story){
+    if(e.key==='Escape')closeStory();
+    else if(e.key==='ArrowLeft')showSlide(story.i-1);
+    else if(e.key==='ArrowRight')showSlide(story.i+1);
+    else if(e.key==='Tab'){const f=[...$('#story').querySelectorAll('button')].filter(x=>!x.hidden&&x.offsetParent);
+      const i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()}
+    return}
   if(rend||!$('#reader').hidden){
     if(e.key==='Escape')closeReader();
     else if(e.key==='ArrowLeft'&&rend)rend.prev();
