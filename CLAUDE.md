@@ -75,6 +75,12 @@ Como abre la web publicada, **los cambios de la web llegan solos a la app**; no 
 - `.well-known/assetlinks.json` (en el repositorio) une la web con la app para que se abra sin barra del navegador.
 - La clave de firma (`signing.keystore` + contraseñas) la guarda el dueño en `Documentos\Marcapaginapp-android`.
   **Nunca al repositorio** (está en `.gitignore`). Sin ella no se pueden publicar actualizaciones en Google Play.
+- **Actualizaciones:** los cambios de la web llegan solos; si la app estaba abierta sale «Hay una versión nueva · Actualizar»
+  (`watchUpdates` en `app.js`). Para publicar una **APK nueva** (versión N):
+  1. En PWABuilder, en las opciones de Android, poner **Start URL = `/?apk=N`** y **firmar con la clave existente**.
+  2. Copiar la APK a `descargas/marcapaginapp.apk` y poner `"apk": N` (y unas notas) en `descargas/version.json`.
+  3. Subir a GitHub. Las APK antiguas verán «Nueva versión de la app · Actualizar».
+  4. Opcional: en el panel de administración, «📣 Avisar a todos» manda una notificación a todos los dispositivos.
 - Para regenerarla: pwabuilder.com → URL de la web → Package For Stores → Google Play, **usando la clave existente**
   («Use mine» en la firma) para que la huella de `assetlinks.json` siga valiendo.
 
