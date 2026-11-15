@@ -18,6 +18,8 @@ const IS_TWA=(()=>{try{return sessionStorage.getItem('marcapaginas.app')==='1'}c
 const APK_VER=(()=>{try{const v=new URLSearchParams(location.search).get('apk');if(v)sessionStorage.setItem('marcapaginas.apkv',v);
   return +(sessionStorage.getItem('marcapaginas.apkv')||1)||1}catch(e){return 1}})();
 const APK_PACKAGE='dev.pages.marcapaginapp.twa';
+// ID de cliente de Google (público) para traer la biblioteca de Google Play Libros; sin él no sale el botón
+const GOOGLE_CLIENT_ID=(window.MARCAPAGINAS_CONFIG||{}).googleClientId||'';
 const APK_URL='descargas/marcapaginapp.apk';
 const IS_ANDROID=/Android/i.test(navigator.userAgent);
 // El botón de descargar la app solo sale en la web (nunca dentro de la app) y no en iPhone/iPad, donde no sirve
@@ -295,7 +297,7 @@ function renderStats(){
     last?`<p class="muted small">El último: <b style="color:var(--fg)">${esc(last.title)}</b>, ${fmtDate(last.dateRead)}</p>`:''].join('');
 }
 
-const VERB={want:'quiere leer',start:'ha empezado',finish:'ha terminado',dnf:'ha dejado sin terminar',review:'ha opinado sobre',join:'se ha unido a Marcapaginapp',import:'ha traído su biblioteca de Goodreads'};
+const VERB={want:'quiere leer',start:'ha empezado',finish:'ha terminado',dnf:'ha dejado sin terminar',review:'ha opinado sobre',join:'se ha unido a Marcapaginapp',import:'ha traído su biblioteca'};
 function feedCard(ev){
   const liked=me&&ev.likes.includes(me.id),cs=ev.comments;
   const book=ev.title?{title:ev.title,author:ev.author,cover:ev.cover}:null;
@@ -800,7 +802,8 @@ function sheetAccount(){
   const cur=getTheme(),theme=`<div class="stack-8"><b>Apariencia</b><div class="seg" role="group" aria-label="Apariencia">${[['auto','Automático'],['light','Claro'],['dark','Oscuro']]
     .map(([k,l])=>`<button data-theme-set="${k}" aria-pressed="${cur===k}">${l}</button>`).join('')}</div>
     ${cur==='auto'?'<p class="muted small">Automático usa el mismo modo que tu móvil u ordenador.</p>':''}</div>`;
-  const imp=`<label class="btn ghost wide" for="csv">Traer mi biblioteca de Goodreads</label>
+  const imp=`${GOOGLE_CLIENT_ID?'<button class="btn ghost wide" data-gplay>Traer mi biblioteca de Google Play Libros</button>':''}
+    <label class="btn ghost wide" for="csv">Traer mi biblioteca de Goodreads</label>
     <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>`;
   const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}
     <a class="btn link" href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>`;
@@ -929,6 +932,7 @@ function renderAll(){
     ?'Tus amigos de la beta verán lo que lees y podrán comentarlo.'
     :'<b>Sin cuenta.</b> Tus libros se guardarán solo en este navegador.';
   $('#apk-auth').innerHTML=apkHTML('btn ghost');
+  $('#gplay-start').hidden=!GOOGLE_CLIENT_ID;
   // En el navegador de un Android, aviso en «Leyendo» (se puede cerrar)
   let apkGone=false;try{apkGone=localStorage.getItem(STORE+'.apkbanner')==='no'}catch(e){}
   $('#apk-banner').hidden=!(showApk()&&IS_ANDROID&&!apkGone);
@@ -1021,6 +1025,7 @@ document.addEventListener('click',e=>{
   if('logout' in d){openId=null;sb.auth.signOut();return}
   if('goauth' in d){openId=null;return showAuth()}
   if('pushfix' in d)return pushFix();
+  if('gplay' in d)return importPlayBooks();
   if('updreload' in d)return location.reload();
   if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
   if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
@@ -1229,6 +1234,80 @@ function mergeImport(old,books){
     return {...o,status:fromGr?n.status:o.status,page:fromGr?n.page:o.page,dateRead:o.dateRead||(fromGr?n.dateRead:''),
       rating:o.rating||n.rating,pages:o.pages||n.pages,isbn:o.isbn||n.isbn,format:o.format||n.format,review:o.review||n.review,t:Date.now()}});
   return {books:[...merged,...old.filter(b=>!used.has(b))],added};
+}
+/* ---------- Traer la biblioteca de Google Play Libros ----------
+   Google pide permiso (solo lectura de «Google Libros») en su propia ventana; la contraseña nunca pasa por aquí.
+   Se traen los libros de las estanterías (título, autor, portada, ISBN, páginas y en qué estantería están).
+   Los archivos de los libros comprados no: llevan protección anticopia (DRM) y solo se leen con la app de Google. */
+// Estanterías fijas de Google Libros → estado aquí. Las de recomendaciones e historial (6, 8, 9) no se traen.
+const GP_SHELF={4:'read',3:'reading',2:'want',0:'want',1:'want',7:'want',5:'read'};
+const GP_RANK={read:3,reading:2,want:1};
+let gisLoading=null;
+function loadGis(){
+  if(window.google?.accounts?.oauth2)return Promise.resolve();
+  return gisLoading||=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';
+    s.onload=ok;s.onerror=()=>{gisLoading=null;ko(new Error('No se ha podido cargar Google'))};document.head.append(s)});
+}
+function googleToken(){
+  return new Promise(async(ok,ko)=>{
+    try{await loadGis()}catch(e){return ko(e)}
+    const tc=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:'https://www.googleapis.com/auth/books',
+      callback:r=>r.error?ko(new Error(r.error)):ok(r.access_token),
+      error_callback:e=>ko(new Error(e?.type==='popup_closed'?'cerrada':e?.type||'error'))});
+    tc.requestAccessToken();
+  });
+}
+async function gpGet(path,token){
+  const r=await fetch('https://www.googleapis.com/books/v1/'+path,{headers:{Authorization:'Bearer '+token}});
+  if(!r.ok)throw new Error('google '+r.status);return r.json();
+}
+async function fetchPlayBooks(token){
+  const shelves=(await gpGet('mylibrary/bookshelves',token)).items||[];
+  const byId=new Map(),diag=[];window.__gpDiag=diag;
+  for(const sh of shelves){
+    // Estanterías propias del lector (id ≥ 1000) cuentan como «quiero leer»; recomendaciones e historial (6, 8, 9) no
+    const st=GP_SHELF[sh.id]||(sh.id>=1000?'want':null);
+    diag.push({id:sh.id,title:sh.title,count:sh.volumeCount,used:!!st});
+    if(!st)continue;
+    // Google no siempre dice cuántos libros hay en cada estantería: se leen páginas hasta que no lleguen más
+    for(let start=0;start<2000;start+=40){
+      const page=await gpGet(`mylibrary/bookshelves/${sh.id}/volumes?maxResults=40&startIndex=${start}`,token);
+      for(const v of page.items||[]){
+        const prev=byId.get(v.id);
+        // Si un libro está en varias estanterías, gana la más avanzada (leído > leyendo > quiero leer)
+        if(!prev||GP_RANK[st]>GP_RANK[prev.st])byId.set(v.id,{v,st,own:prev?.own||sh.id===7||sh.id===1||!!v.userInfo?.isPurchased});
+        else if(sh.id===7||sh.id===1)prev.own=true;
+      }
+      diag[diag.length-1].got=(diag[diag.length-1].got||0)+(page.items||[]).length;
+      if((page.items||[]).length<40)break;
+    }
+  }
+  console.info('Google Play Libros, estanterías:',JSON.stringify(diag));
+  return [...byId.values()].map(({v,st,own})=>{
+    const i=v.volumeInfo||{},ids=i.industryIdentifiers||[];
+    const isbn=((ids.find(x=>x.type==='ISBN_13')||ids.find(x=>x.type==='ISBN_10')||{}).identifier||'').replace(/[^0-9X]/gi,'');
+    const img=(i.imageLinks?.thumbnail||i.imageLinks?.smallThumbnail||'').replace(/^http:/,'https:').replace(/&edge=curl/,'');
+    const p=+i.pageCount||0,rating=+(v.userInfo?.review?.rating)||0;
+    return mk(i.title||'',(i.authors||[]).join(', ')||'Autor desconocido',p,st,
+      {isbn,cover:img||(isbn?`https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`:''),format:own?'ebook':'',
+       rating:st==='read'?rating:0,page:st==='read'?p:0,gbid:v.id});
+  }).filter(b=>b.title&&b.title!=='undefined');
+}
+async function importPlayBooks(){
+  if(!GOOGLE_CLIENT_ID)return toast('La importación de Google Play Libros aún no está activada');
+  let token;
+  try{token=await googleToken()}
+  catch(e){return toast(e.message==='cerrada'?'Has cerrado la ventana de Google sin dar permiso':'No se ha podido conectar con Google. Inténtalo de nuevo.')}
+  toast('Trayendo tu biblioteca de Google Play Libros…');
+  try{
+    const books=await fetchPlayBooks(token);
+    try{google.accounts.oauth2.revoke(token,()=>{})}catch(e){} // el permiso solo se usa una vez
+    if(!books.length)return toast('No hay libros en tu biblioteca de Google Play Libros');
+    const had=S&&S.books.length&&!S.sample;
+    const res=had?mergeImport(S.books,books):{books,added:books.length};
+    startLib({...(S||{}),books:res.books,goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:books.length});
+    toast(had?`Google Play Libros: ${res.added} libros nuevos (${books.length} en total)`:`${books.length} libros traídos de Google Play Libros`);
+  }catch(e){console.error('Google Play Libros:',e);toast('No se ha podido leer tu biblioteca de Google. Inténtalo de nuevo.')}
 }
 $('#csv').addEventListener('change',e=>{
   const file=e.target.files[0];if(!file)return;const rd=new FileReader();

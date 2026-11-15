@@ -73,8 +73,9 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
     <p class="wordmark" aria-label="Marcapaginapp"><i></i><span aria-hidden="true">Marcapagin<em>app</em></span></p>
     <div class="stack-8">
       <h1>Monta tu <em>biblioteca</em>.</h1>
-      <p class="lead">Tráete lo que ya tienes en Goodreads o empieza de cero.</p>
+      <p class="lead">Tráete lo que ya tienes en Goodreads o Google Play Libros, o empieza de cero.</p>
     </div>
+    <button class="btn" data-gplay id="gplay-start" hidden>Traer mi biblioteca de Google Play Libros</button>
     <label class="btn" for="csv">Traer mi biblioteca de Goodreads</label>
     <p class="muted small">Necesitas el archivo .csv que te da Goodreads. <button class="btn link inline" data-help="goodreads">¿Cómo lo consigo? Te lo explico paso a paso</button></p>
     <p class="err" id="imp-err" hidden></p>

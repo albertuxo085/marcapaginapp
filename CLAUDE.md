@@ -65,6 +65,17 @@ Plan B a mano: Cloudflare → Workers y Pages → `marcapaginapp` → «Crear un
 
 Las Edge Functions se cambian en el panel de Supabase (Edge Functions → la función → Code) o con la CLI de Supabase.
 
+## Importar de Google Play Libros
+
+`importPlayBooks` en `app.js`: OAuth de Google en el navegador (Google Identity Services, permiso `books` de solo lectura),
+lee `mylibrary/bookshelves` y sus libros. ID de cliente público en `config.js` (`googleClientId`); el secreto del cliente no se usa.
+- Proyecto de Google Cloud «Marcapaginapp» (`marcapaginapp-514812`), cuenta del dueño. Orígenes autorizados: la web y `http://localhost:5173`.
+- Está **en modo prueba**: solo pueden usarlo las cuentas añadidas en Google Auth Platform → Público → Usuarios de prueba (máx. 100).
+  Para abrirlo a todos hay que pedir la verificación de Google.
+- Google devuelve `volumeCount: 0` aunque haya libros: se leen las páginas hasta que no llegan más. Las estanterías
+  «Leyendo/Leídos/Para leer» suelen llegar vacías, así que casi todo entra como «Quiero leer».
+- Los archivos de los libros comprados no se pueden traer (DRM).
+
 ## App de Android (APK)
 
 Es una TWA (la web dentro de una app) generada con PWABuilder: paquete `dev.pages.marcapaginapp.twa`.
