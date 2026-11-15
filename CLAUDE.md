@@ -80,7 +80,25 @@ lee `mylibrary/bookshelves` y sus libros. ID de cliente público en `config.js` 
   «Leyendo/Leídos/Para leer» suelen llegar vacías, así que casi todo entra como «Quiero leer».
 - Los archivos de los libros comprados no se pueden traer (DRM).
 
-## App de Android (APK)
+## App nativa de Android (carpeta `android/`)
+
+App propia en Kotlin (sin navegador): una WebView que carga la web publicada, así que **los cambios de la web le llegan solos**.
+Mismo paquete (`dev.pages.marcapaginapp.twa`) y misma clave de firma que la APK anterior: se instala encima.
+- `MainActivity.kt`: WebView, subir archivos, cámara (ISBN), enlaces externos en pestaña del navegador (Custom Tab),
+  botón atrás (`window.MarcapaginappBack`), y el puente `window.MarcapaginappNative` (version, pushState, requestPush,
+  openNotificationSettings, share, saveFile, openExternal). Respuestas a la web: `onNativePush`, `onNativePushToken`,
+  `onNativeResume`, `onNativeGoogle`.
+- `PushService.kt`: notificaciones por **Firebase Cloud Messaging** (canales «mensajes» y «anuncios»).
+  En `push_subs` el dispositivo se guarda como `fcm:<token>`; `notify` las envía con el secreto `FCM_SERVICE_ACCOUNT`.
+- Firebase: proyecto `marcapaginapp-514812` (el mismo de Google Cloud), Analytics desactivado. `google-services.json` es público.
+- Google Play Libros desde la app: se abre Google en una Custom Tab y `google-volver.html` devuelve el permiso con
+  `marcapaginapp://google#...`.
+- **Compilar:** lo hace GitHub (`.github/workflows/android.yml`) al cambiar algo en `android/` o a mano («Run workflow»,
+  con notas). Firma con los secretos `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; copia la APK a
+  `descargas/` y sube `apk` en `version.json` (= versionCode), y la web se vuelve a publicar sola. Las apps instaladas
+  ven entonces «Nueva versión de la app · Actualizar».
+
+## App de Android anterior (APK de PWABuilder, versión 1)
 
 Es una TWA (la web dentro de una app) generada con PWABuilder: paquete `dev.pages.marcapaginapp.twa`.
 Como abre la web publicada, **los cambios de la web llegan solos a la app**; no hace falta volver a generarla.
