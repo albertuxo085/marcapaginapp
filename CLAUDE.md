@@ -69,6 +69,9 @@ Las Edge Functions se cambian en el panel de Supabase (Edge Functions → la fun
 
 Es una TWA (la web dentro de una app) generada con PWABuilder: paquete `dev.pages.marcapaginapp.twa`.
 Como abre la web publicada, **los cambios de la web llegan solos a la app**; no hace falta volver a generarla.
+- La APK se descarga desde la web: `descargas/marcapaginapp.apk` (cabeceras en `_headers`). El botón solo sale en la web,
+  nunca dentro de la app ni en iPhone: lo decide `IN_APP` en `app.js` (referrer `android-app://` o display-mode standalone).
+- `privacidad.html`: política de privacidad (contacto: el correo del dueño). Si cambian los datos que se guardan, actualizarla.
 - `.well-known/assetlinks.json` (en el repositorio) une la web con la app para que se abra sin barra del navegador.
 - La clave de firma (`signing.keystore` + contraseñas) la guarda el dueño en `Documentos\Marcapaginapp-android`.
   **Nunca al repositorio** (está en `.gitignore`). Sin ella no se pueden publicar actualizaciones en Google Play.
