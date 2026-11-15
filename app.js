@@ -141,12 +141,27 @@ function save(){
   if(mode!=='cloud'){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}return}
   dirty=true;clearTimeout(saveT);saveT=setTimeout(flush,600);
 }
+/* La biblioteca se guarda en dos partes: la visible (tabla «libraries», la ven tus amigos)
+   y los libros ocultos (tabla «private_books», solo la puede leer su dueño). Aquí se juntan y se separan. */
+const pubPart=L=>({...L,books:L.books.filter(b=>!b.hidden)});
+const privPart=L=>({books:L.books.filter(b=>b.hidden)});
+function joinParts(pub,priv){
+  if(!pub&&!priv)return null;
+  const out=clone(pub||{books:[],goal:24,log:[]}),at=new Map(out.books.map((b,i)=>[b.id,i]));
+  for(const b of (priv&&priv.books)||[]){const i=at.get(b.id);
+    if(i==null)out.books.push(clone(b));else if((b.t||0)>=(out.books[i].t||0))out.books[i]=clone(b)}
+  return out;
+}
 async function flush(){
   if(saving||!dirty||!S||mode!=='cloud')return;saving=true;dirty=false;
-  const cur=await sb.from('libraries').select('data').eq('user_id',me.id).maybeSingle();
-  if(!cur.error&&cur.data&&cur.data.data){mergeInto(S,cur.data.data);renderCoversSoon()}
-  S.updatedAt=Date.now();
-  const {error}=await sb.from('libraries').upsert({user_id:me.id,data:S,updated_at:new Date().toISOString()});
+  const [cur,cp]=await Promise.all([sb.from('libraries').select('data').eq('user_id',me.id).maybeSingle(),
+    sb.from('private_books').select('data').eq('user_id',me.id).maybeSingle()]);
+  const remote=!cur.error&&!cp.error?joinParts(cur.data&&cur.data.data,cp.data&&cp.data.data):null;
+  if(remote){mergeInto(S,remote);renderCoversSoon()}
+  S.updatedAt=Date.now();const now=new Date().toISOString();
+  const [a,b]=await Promise.all([sb.from('libraries').upsert({user_id:me.id,data:pubPart(S),updated_at:now}),
+    sb.from('private_books').upsert({user_id:me.id,data:privPart(S),updated_at:now})]);
+  const error=a.error||b.error;
   saving=false;
   if(error){dirty=true;toast('No se ha podido guardar. Lo reintento en unos segundos.');setTimeout(flush,4000);return}
   if(dirty)flush();
@@ -156,7 +171,8 @@ async function post(ev){
   const {error}=await sb.from('feed').insert(ev);
   if(!error)scheduleReload();
 }
-const bookEv=(type,b)=>post({type,book_id:b.id,title:b.title,author:b.author,cover:b.cover||null,rating:b.rating||0});
+// Los libros ocultos no generan actividad en el muro de tus amigos
+const bookEv=(type,b)=>b.hidden?null:post({type,book_id:b.id,title:b.title,author:b.author,cover:b.cover||null,rating:b.rating||0});
 function commit(){save();renderAll()}
 
 /* ---------- Pintado ---------- */
@@ -223,7 +239,7 @@ function renderLibrary(){
   if(shelf==='dnf')list.sort((a,b)=>String(b.dateDnf||'').localeCompare(String(a.dateDnf||'')));
   const info=b=>shelf==='read'?stars(b.rating)||'Sin nota':shelf==='reading'||shelf==='dnf'?pct(b)+' %':b.pages?b.pages+' pág.':'';
   $('#grid').innerHTML=list.length?list.map(b=>`<button class="tile" data-open="${b.id}">${cover(b)}<span class="tile-t">${esc(b.title)}</span>
-    <span class="tile-s num">${info(b)}${b.format?`<span class="fmt">${FORMAT[b.format]}</span>`:''}</span></button>`).join('')
+    <span class="tile-s num">${b.hidden?'<span title="Oculto a tus amigos" aria-label="Oculto">🔒</span> ':''}${info(b)}${b.format?`<span class="fmt">${FORMAT[b.format]}</span>`:''}</span></button>`).join('')
     :`<div class="empty" style="grid-column:1/-1">${shelf==='dnf'?'Aquí irán los libros que dejes a medias sin intención de retomarlos.':'Aquí aún no hay libros.'}</div>`;
 }
 
@@ -752,13 +768,17 @@ function sheetBook(b){
   ${b.status==='read'&&b.dateRead?`<p class="muted small">Terminado el ${fmtDate(b.dateRead)}</p>`:''}
   ${b.status!=='want'?`<section class="review stack-10"><h3>Tu valoración</h3>
     <div class="stars" role="group" aria-label="Estrellas">${[1,2,3,4,5].map(n=>`<button data-rate="${n}" aria-label="${n} ${n===1?'estrella':'estrellas'}" aria-pressed="${n===b.rating}" class="${n<=b.rating?'on':''}">★</button>`).join('')}</div>
-    <label for="rv" class="small"><b>Tu opinión</b> <span class="muted">· la verán tus amigos</span></label>
+    <label for="rv" class="small"><b>Tu opinión</b> <span class="muted">· ${b.hidden?'solo para ti (libro oculto)':'la verán tus amigos'}</span></label>
     ${b.rating?'':`<p class="muted small">Pon primero las estrellas para poder escribir tu opinión.</p>`}
     <textarea id="rv" maxlength="2000" rows="4" placeholder="¿Qué te ha parecido? ¿A quién se lo recomendarías?"${b.rating?'':' disabled'}>${esc(b.review||'')}</textarea>
     <div class="row"><button class="btn" data-savereview${b.rating?'':' disabled'}>${b.review?'Guardar cambios':'Publicar opinión'}</button>
       ${b.review?`<button class="btn link" data-delreview>Borrar opinión</button>`:''}</div></section>`
   :`<p class="muted small">Podrás valorarlo y dar tu opinión cuando lo empieces.</p>`}
   ${friendOpinions(b)}
+  ${mode==='cloud'?`<section class="stack-8 hide-box${b.hidden?' on':''}"><b>${b.hidden?'🔒 Libro oculto':'👁️ Visible para tus amigos'}</b>
+    <p class="muted small">${b.hidden?'Solo lo ves tú. Tus amigos no lo ven en tu biblioteca, ni en el muro, ni en tus estadísticas.'
+      :'Tus amigos lo ven en tu biblioteca y en el muro. Si lo ocultas, desaparece para ellos y se borra su actividad.'}</p>
+    <button class="btn ghost" data-hide="${b.hidden?0:1}">${b.hidden?'Mostrar a mis amigos':'🔒 Ocultar a mis amigos'}</button></section>`:''}
   <button class="btn danger" data-remove>${armed==='remove'?'Pulsa otra vez para quitarlo':'Quitar de mi biblioteca'}</button>`;
 }
 // Lo que opinan los demás lectores del mismo libro (se reconoce por el título)
@@ -972,13 +992,23 @@ function addWant(src){
 }
 // Cada libro tiene como mucho una entrada «ha opinado sobre» en la actividad: se crea, se actualiza o se borra
 async function publishReview(b){
-  if(mode!=='cloud')return;
+  if(mode!=='cloud'||b.hidden)return;
   const {data:ev}=await sb.from('feed').select('id').eq('user_id',me.id).eq('type','review').eq('book_id',b.id).maybeSingle();
   const r=!b.review?(ev?await sb.from('feed').delete().eq('id',ev.id):{})
     :ev?await sb.from('feed').update({review:b.review,rating:b.rating||0}).eq('id',ev.id)
     :await sb.from('feed').insert({type:'review',book_id:b.id,title:b.title,author:b.author,cover:b.cover||null,rating:b.rating||0,review:b.review});
   if(r.error)toast('Tu opinión está guardada, pero no se ha podido mostrar en la actividad');
   scheduleReload();
+}
+// Ocultar un libro: pasa a la parte privada de la biblioteca y se borra su actividad del muro (empezado, terminado, opinión…)
+async function setHidden(b,v){
+  b.hidden=v||undefined;touch(b);commit();
+  toast(v?'🔒 Oculto: tus amigos ya no ven este libro':'Ahora tus amigos pueden ver este libro');
+  if(v&&mode==='cloud'){
+    const {error}=await sb.from('feed').delete().eq('user_id',me.id).eq('book_id',b.id);
+    if(error)toast('El libro está oculto, pero no se ha podido borrar su actividad del muro');
+    scheduleReload();
+  }
 }
 function startLib(lib,evType,extra){S=lib;save();if(evType)post({type:evType,...extra});openId=null;renderAll()}
 async function toggleLike(id){
@@ -1025,6 +1055,7 @@ document.addEventListener('click',e=>{
   if('logout' in d){openId=null;sb.auth.signOut();return}
   if('goauth' in d){openId=null;return showAuth()}
   if('pushfix' in d)return pushFix();
+  if(d.hide!==undefined){const b=S&&S.books.find(x=>x.id===openId);if(b)setHidden(b,d.hide==='1');return}
   if('gplay' in d)return importPlayBooks();
   if('updreload' in d)return location.reload();
   if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
@@ -1099,7 +1130,8 @@ document.addEventListener('click',e=>{
     if(b.file&&mode==='cloud')sb.storage.from('ebooks').remove([ebookPath(b)]).catch(()=>{});S.removed={...(S.removed||{}),[b.id]:Date.now()};openId=null;armed=null;toast(`«${b.title}» quitado`);return commit()}
   if('wipe' in d){if(armed!=='wipe'){armed='wipe';return renderSheet()}
     armed=null;openId=null;S=null;clearTimeout(saveT);dirty=false;
-    if(mode==='cloud')sb.from('libraries').delete().eq('user_id',me.id).then(({error})=>{if(error)toast('No se ha podido borrar');scheduleReload()});
+    if(mode==='cloud')Promise.all([sb.from('libraries').delete().eq('user_id',me.id),sb.from('private_books').delete().eq('user_id',me.id)])
+      .then(rs=>{if(rs.some(r=>r.error))toast('No se ha podido borrar');scheduleReload()});
     else{try{localStorage.removeItem(STORE)}catch(e){}}
     return renderAll()}
   if(d.goal){S.goal=Math.max(1,S.goal+ +d.goal);S.goalT=Date.now();return commit()}
@@ -1844,7 +1876,7 @@ function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(loadAll,400)}
 async function loadAll(){
   if(mode!=='cloud')return;
   if(loadingAll){reloadAgain=true;return}loadingAll=true;
-  const [p,l,f,fr,mineEv,msg]=await Promise.all([
+  const [p,l,f,fr,mineEv,msg,priv]=await Promise.all([
     sb.from('profiles').select('id,name,nick,avatar_url,notify_email'),
     sb.from('libraries').select('user_id,data'),
     sb.from('feed').select('*,likes(user_id),comments(user_id,text,created_at)').order('created_at',{ascending:false}).limit(60),
@@ -1852,7 +1884,9 @@ async function loadAll(){
     // Mi actividad con sus me gusta y comentarios, para los avisos
     sb.from('feed').select('id,type,title,likes(user_id,created_at),comments(user_id,text,created_at)').eq('user_id',me.id).order('created_at',{ascending:false}).limit(100),
     // Mis mensajes (enviados y recibidos); la base de datos no deja ver los de otros
-    sb.from('messages').select('id,sender,recipient,text,created_at,read_at').order('created_at',{ascending:false}).limit(500)]);
+    sb.from('messages').select('id,sender,recipient,text,created_at,read_at').order('created_at',{ascending:false}).limit(500),
+    // Mis libros ocultos (solo yo puedo leerlos)
+    sb.from('private_books').select('data').eq('user_id',me.id).maybeSingle()]);
   loadingAll=false;
   if(mode!=='cloud')return;
   if(!mineEv.error)myEvents=mineEv.data;
@@ -1860,7 +1894,7 @@ async function loadAll(){
     msgs=msg.data.reverse();msgsReady=true;
     const fresh=first?[]:msgs.filter(m=>!known.has(m.id)&&m.recipient===me.id&&openId!=='c:'+m.sender);
     if(fresh.length)setTimeout(()=>toast(`💬 Mensaje nuevo de ${nameOf(fresh[fresh.length-1].sender)}`),0)}
-  if(p.error||l.error||f.error||fr.error){
+  if(p.error||l.error||f.error||fr.error||priv.error){
     if(!libReady)$('#loading-msg').textContent='No consigo conectar con el servidor. Comprueba tu conexión y recarga la página.';
     else toast('No se ha podido actualizar. Revisa tu conexión.');
     return}
@@ -1869,7 +1903,7 @@ async function loadAll(){
   friendships=fr.data;
   libs={};l.data.forEach(r=>libs[r.user_id]=r.data);
   feed=f.data.map(r=>({...r,likes:(r.likes||[]).map(x=>x.user_id),comments:(r.comments||[]).slice().sort((a,b)=>a.created_at.localeCompare(b.created_at))}));
-  const mine=libs[me.id];
+  const mine=joinParts(libs[me.id],priv.data&&priv.data.data);
   if(!libReady){S=mine?clone(mine):null;libReady=true}
   else if(mine&&S&&!saving&&libSig(mine)!==libSig(S)){
     mergeInto(S,clone(mine));

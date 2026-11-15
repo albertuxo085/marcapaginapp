@@ -38,6 +38,10 @@ Se cargan solo cuando hacen falta.
 - Secretos de las Edge Functions: `GMAIL_USER`, `GMAIL_APP_PASSWORD` (puestos por el dueño; no pedirlos ni escribirlos)
 - Auth: correo + contraseña, «Confirm email» desactivado, SMTP de Gmail para el correo de recuperar contraseña
 
+**Libros ocultos** (`b.hidden`): se guardan en `private_books` (solo su dueño puede leerla, `supabase/ocultos.sql`)
+y no en `libraries`, que ven los amigos. `flush` separa (`pubPart`/`privPart`) y `loadAll` junta (`joinParts`).
+Ocultar borra la actividad de ese libro en `feed`, y los libros ocultos no publican actividad nueva (`bookEv`, `publishReview`).
+
 Los libros se fusionan entre dispositivos por libro (`t` = última modificación, `removed` = borrados): ver `mergeInto`.
 
 ## Funciones principales (para orientarse en app.js)
