@@ -6,6 +6,10 @@ name: Publicar en Cloudflare Pages
 on:
   push:
     branches: [main]
+  # Cuando se compila una APK nueva, se vuelve a publicar la web para que se pueda descargar
+  workflow_run:
+    workflows: ['App de Android']
+    types: [completed]
   workflow_dispatch:
 
 jobs:
@@ -15,6 +19,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Preparar la carpeta de la web
         run: |

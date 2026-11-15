@@ -6,7 +6,13 @@ _site/
 *.keystore
 *.jks
 signing-key-info.txt
-android/
+# Lo que genera la compilación de Android (el código de android/ sí va al repositorio)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
 *.local
 Thumbs.db
 .DS_Store
