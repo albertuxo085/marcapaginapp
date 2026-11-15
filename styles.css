@@ -382,6 +382,12 @@ textarea:focus{outline:3px solid color-mix(in srgb,var(--primary) 40%,transparen
 .year-banner{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;
   background:linear-gradient(120deg,#16302B,#0F6E66);color:#fff;border-radius:20px;padding:14px 16px;box-shadow:var(--shadow)}
 .year-banner>span:first-child{font-size:1.6rem}
+.apk-banner{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:6px 6px 6px 14px;box-shadow:var(--shadow)}
+.apk-banner a{flex:1;display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none;padding:6px 0;min-width:0}
+.apk-banner a>span:first-child{font-size:1.6rem}
+.apk-banner b{display:block;font-family:var(--font-display)}
+.apk-banner small{display:block;color:var(--muted)}
+a.btn{text-decoration:none;text-align:center}
 .year-banner b{display:block;font-family:var(--font-display);font-size:1.05rem}
 .year-banner small{display:block;opacity:.85}
 

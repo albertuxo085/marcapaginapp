@@ -5,6 +5,19 @@
 const CFG=window.MARCAPAGINAS_CONFIG||{};
 const sb=(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey):null;
 const STORE='marcapaginas.v1';
+/* ¿Se está usando desde la app (Android o instalada en la pantalla de inicio) o desde el navegador?
+   La app de Android abre la web con referrer «android-app://…»; se recuerda en esta sesión porque al recargar se pierde.
+   Además, la app y la versión instalada van sin barra del navegador (display-mode standalone). */
+const IN_APP=(()=>{try{
+  if(document.referrer.startsWith('android-app://'))sessionStorage.setItem('marcapaginas.app','1');
+  return sessionStorage.getItem('marcapaginas.app')==='1'||matchMedia('(display-mode: standalone)').matches
+    ||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true}catch(e){return false}})();
+const APK_URL='descargas/marcapaginapp.apk';
+const IS_ANDROID=/Android/i.test(navigator.userAgent);
+// El botón de descargar la app solo sale en la web (nunca dentro de la app) y no en iPhone/iPad, donde no sirve
+const showApk=()=>!IN_APP&&!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const apkHTML=(cls='btn ghost wide')=>showApk()?`<a class="${cls}" href="${APK_URL}" download="Marcapaginapp.apk">📱 Descargar la app para Android</a>
+  <p class="muted small">Es gratis y ocupa 1 MB. Al abrirla, Android te pedirá permiso para «instalar apps de origen desconocido»: acéptalo, es normal en apps que no vienen de Google Play.</p>`:'';
 const COVERS=[['#1F4E5F','#F3E9D2'],['#7A2E3A','#F6E7E1'],['#2F5D3A','#EAF2E3'],['#E2B33C','#2A2412'],['#3B3F7A','#E8E9FA'],
   ['#C8553D','#FFF1E8'],['#16302B','#C9E4CA'],['#5E4B8B','#F1ECFA'],['#0E6E8C','#E3F4F8'],['#B9C4C9','#1C2629'],['#8A5A2B','#FBEBD7']];
 const AVATAR_COLORS=['#0F6E66','#7A2E3A','#3B3F7A','#C8553D','#5E4B8B','#0E6E8C','#8A5A2B','#2F5D3A'];
@@ -783,7 +796,8 @@ function sheetAccount(){
     ${cur==='auto'?'<p class="muted small">Automático usa el mismo modo que tu móvil u ordenador.</p>':''}</div>`;
   const imp=`<label class="btn ghost wide" for="csv">Traer mi biblioteca de Goodreads</label>
     <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>`;
-  const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>`;
+  const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}
+    <a class="btn link" href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>`;
   if(mode==='cloud')return `<div class="grab"></div><div class="sh-person">${avatar(me.id,'av lg')}<div class="stack-8"><h2>${esc(names[me.id]||'Tu cuenta')}</h2><p class="muted small">${esc(me.email||'')}</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
     <div class="row"><label class="btn ghost" for="avatar-file">${avatars[me.id]?'Cambiar foto':'Poner foto de perfil'}</label>${avatars[me.id]?'<button class="btn link" data-noavatar>Quitar foto</button>':''}</div>
     <form class="name-edit" id="name-form"><label for="n-name" class="sr">Tu nombre</label><input id="n-name" maxlength="40" value="${esc(names[me.id]||'')}" placeholder="Tu nombre"><button class="btn">Guardar</button></form>
@@ -908,6 +922,10 @@ function renderAll(){
   $('#login-note').innerHTML=mode==='cloud'
     ?'Tus amigos de la beta verán lo que lees y podrán comentarlo.'
     :'<b>Sin cuenta.</b> Tus libros se guardarán solo en este navegador.';
+  $('#apk-auth').innerHTML=apkHTML('btn ghost');
+  // En el navegador de un Android, aviso en «Leyendo» (se puede cerrar)
+  let apkGone=false;try{apkGone=localStorage.getItem(STORE+'.apkbanner')==='no'}catch(e){}
+  $('#apk-banner').hidden=!(showApk()&&IS_ANDROID&&!apkGone);
   if(S){renderReading();renderLibrary();renderSearch();renderStats()}
   if(mode==='cloud'||mode==='local'){renderFriends();renderTop()}
   renderSheet();
@@ -995,6 +1013,7 @@ document.addEventListener('click',e=>{
   if('close' in d){openId=null;armed=null;return renderSheet()}
   if('logout' in d){openId=null;sb.auth.signOut();return}
   if('goauth' in d){openId=null;return showAuth()}
+  if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
   if(d.like)return toggleLike(d.like);
   if(d.cmt){openCmt=openCmt===d.cmt?null:d.cmt;renderFriends();const i=document.getElementById('cmt-'+d.cmt);if(i)i.focus();return}
   if(d.wantEv){const ev=feed.find(x=>x.id===d.wantEv);if(ev){const src=(libs[ev.user_id]?.books||[]).find(b=>b.id===ev.book_id);addWant({title:ev.title,author:ev.author,pages:src?.pages||0,cover:ev.cover})}return}

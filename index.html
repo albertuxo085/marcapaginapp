@@ -61,7 +61,8 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
       <button type="button" class="btn link" data-authmode="in" id="back-login" hidden>← Volver a entrar</button>
     </form>
     <button class="btn link" id="offline-btn">Probar sin cuenta</button>
-    <p class="note"><b>Marcapaginapp · beta privada.</b> Crea tu cuenta con el correo y una contraseña de al menos 6 caracteres. Tus amigos de la beta verán lo que lees.</p>
+    <div id="apk-auth" class="stack-8"></div>
+    <p class="note"><b>Marcapaginapp · beta privada.</b> Crea tu cuenta con el correo y una contraseña de al menos 6 caracteres. Tus amigos de la beta verán lo que lees. <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>
   </div>
 </div>
 
@@ -115,6 +116,7 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
 
     <section class="view" id="v-leyendo" aria-labelledby="h-leyendo">
       <div class="v-head"><p class="eyebrow" id="today"></p><h1 id="h-leyendo">Hola</h1></div>
+      <div class="apk-banner" id="apk-banner" hidden><a href="descargas/marcapaginapp.apk" download="Marcapaginapp.apk"><span aria-hidden="true">📱</span><span><b>Instala la app de Android</b><small>Gratis, 1 MB. Se abre a pantalla completa, sin el navegador.</small></span></a><button class="x" data-apkno aria-label="No mostrar más">✕</button></div>
       <button class="year-banner" id="year-banner" data-year hidden><span aria-hidden="true">✨</span><span><b>Ya está aquí tu año lector <span id="year-banner-y"></span></b><small>Mira tu resumen y compártelo con tus amigos</small></span></button>
       <section class="card dash" id="dash" aria-labelledby="h-dash"></section>
       <h2 class="m0">Leyendo ahora</h2>
