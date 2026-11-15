@@ -1,0 +1,16 @@
+{
+  "name": "Marcapaginapp",
+  "short_name": "Marcapaginapp",
+  "description": "Apunta lo que lees, mira qué leen tus amigos y cumple tu reto del año.",
+  "lang": "es",
+  "start_url": "./#leyendo",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F2F5F4",
+  "theme_color": "#0F6E66",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

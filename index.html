@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Marcapaginapp</title>
+<meta name="apple-mobile-web-app-title" content="Marcapaginapp">
+<meta name="description" content="Apunta lo que lees, mira qué leen tus amigos y cumple tu reto del año.">
+<meta name="theme-color" content="#0F6E66">
+<script>/* Tema elegido por el lector, aplicado antes de pintar para que no parpadee */
+try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="loading" id="loading">
+  <div class="loading-in"><span class="pulse" aria-hidden="true"></span><p id="loading-msg">Cargando tu biblioteca…</p></div>
+</div>
+
+<!-- Acceso: entrar o crear cuenta -->
+<div class="login" id="auth" hidden>
+  <div class="login-in">
+    <div class="spines" aria-hidden="true"></div>
+    <p class="wordmark" aria-label="Marcapaginapp"><i></i><span aria-hidden="true">Marcapagin<em>app</em></span></p>
+    <div class="stack-8">
+      <h1>Tus libros, <em>sin líos</em>.</h1>
+      <p class="lead">Apunta lo que lees, mira qué leen tus amigos y cumple tu reto del año.</p>
+    </div>
+    <form id="auth-form" class="stack-12" novalidate>
+      <div id="auth-title" class="stack-8" hidden><h2 id="auth-h"></h2><p class="muted small" id="auth-sub"></p></div>
+      <div class="seg" id="auth-seg" role="group" aria-label="Acceso">
+        <button type="button" data-authmode="in" aria-pressed="true">Entrar</button>
+        <button type="button" data-authmode="up" aria-pressed="false">Crear cuenta</button>
+      </div>
+      <div class="field" id="name-field" hidden><label for="a-name">Tu nombre</label><input id="a-name" autocomplete="given-name" maxlength="40" placeholder="Cómo te verán tus amigos"></div>
+      <div class="field" id="nick-field" hidden><label for="a-nick">Nombre de usuario</label><input id="a-nick" autocomplete="username" autocapitalize="none" maxlength="21" placeholder="@usuario, para que te encuentren"></div>
+      <div class="field" id="email-field"><label for="a-email">Correo</label><input id="a-email" type="email" autocomplete="email" inputmode="email" required></div>
+      <div class="field" id="pass-field"><label for="a-pass" id="a-pass-label">Contraseña</label><input id="a-pass" type="password" autocomplete="current-password" minlength="6" required></div>
+      <button class="btn" id="auth-submit" type="submit">Entrar</button>
+      <p class="err" id="auth-err" role="alert" hidden></p>
+      <p class="ok" id="auth-ok" role="status" hidden></p>
+      <button type="button" class="btn link" data-authmode="reset" id="forgot-btn">¿Has olvidado tu contraseña?</button>
+      <button type="button" class="btn link" data-authmode="in" id="back-login" hidden>← Volver a entrar</button>
+    </form>
+    <button class="btn link" id="offline-btn">Probar sin cuenta</button>
+    <p class="note"><b>Marcapaginapp · beta privada.</b> Crea tu cuenta con el correo y una contraseña de al menos 6 caracteres. Tus amigos de la beta verán lo que lees.</p>
+  </div>
+</div>
+
+<!-- Bienvenida: primera vez, sin biblioteca -->
+<div class="login" id="login" hidden>
+  <div class="login-in">
+    <div class="spines" aria-hidden="true"></div>
+    <p class="wordmark" aria-label="Marcapaginapp"><i></i><span aria-hidden="true">Marcapagin<em>app</em></span></p>
+    <div class="stack-8">
+      <h1>Monta tu <em>biblioteca</em>.</h1>
+      <p class="lead">Tráete lo que ya tienes en Goodreads o empieza de cero.</p>
+    </div>
+    <label class="btn" for="csv">Traer mi biblioteca de Goodreads</label>
+    <p class="muted small">Necesitas el archivo .csv que te da Goodreads. <button class="btn link inline" data-help="goodreads">¿Cómo lo consigo? Te lo explico paso a paso</button></p>
+    <p class="err" id="imp-err" hidden></p>
+    <button class="btn ghost" data-start="empty">Empezar con la biblioteca vacía</button>
+    <button class="btn link" data-start="sample">Probar con libros de ejemplo</button>
+    <p class="note" id="login-note"></p>
+  </div>
+</div>
+<input type="file" id="csv" accept=".csv,text/csv" class="sr">
+<!-- Pedir JPG/PNG/WebP hace que el iPhone convierta sus fotos HEIC a JPG al elegirlas -->
+<input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp" class="sr">
+<input type="file" id="ebook-file" accept=".epub,.pdf,application/epub+zip,application/pdf" class="sr">
+<input type="file" id="scan-file"accept="image/*" capture="environment" class="sr">
+<div id="scan-file-box" hidden></div>
+
+<div class="app" id="app">
+  <nav class="rail" aria-label="Secciones">
+    <div class="brand logo" aria-label="Marcapaginapp"><i></i><span aria-hidden="true">Marcapagin<em>app</em></span></div>
+    <div class="nav">
+      <button data-nav="leyendo"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 5.5c2.5-1 5.5-1 9 1 3.5-2 6.5-2 9-1v13c-2.5-1-5.5-1-9 1-3.5-2-6.5-2-9-1z"/><path d="M12 6.5v13"/></svg></span>Leyendo</button>
+      <button data-nav="biblioteca"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M15.6 5.4l3.8-1 3.2 14.6-3.8 1z"/></svg></span>Biblioteca</button>
+      <button data-nav="amigos"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.2c2.4.2 4 1.8 4.5 4.8"/></svg></span>Amigos<span class="dot" id="dot" hidden></span></button>
+      <button data-nav="mensajes"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg><span class="badge-n num" id="msg-n" hidden></span></span>Mensajes</button>
+      <button data-nav="buscar"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>Buscar</button>
+      <button data-nav="progreso"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 20v-8M11 20V5M17 20v-5M2 20h20"/></svg></span>Progreso</button>
+    </div>
+    <p class="rail-foot" id="rail-foot">Beta privada</p>
+  </nav>
+
+  <main>
+    <div class="topbar">
+      <div class="logo" aria-label="Marcapaginapp"><i></i><span aria-hidden="true">Marcapagin<em>app</em></span></div>
+      <div class="top-right">
+        <span class="chip" id="mode-chip" hidden></span>
+        <button class="bell" id="bell-btn" aria-label="Avisos" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="bell-n num" id="bell-n" hidden></span></button>
+        <button class="avatar-btn" id="profile-btn" aria-label="Tu cuenta"></button>
+      </div>
+    </div>
+
+    <section class="view" id="v-leyendo" aria-labelledby="h-leyendo">
+      <div class="v-head"><p class="eyebrow" id="today"></p><h1 id="h-leyendo">Hola</h1></div>
+      <section class="card dash" id="dash" aria-labelledby="h-dash"></section>
+      <h2 class="m0">Leyendo ahora</h2>
+      <div class="split">
+        <div class="rlist" id="reading"></div>
+        <div class="stack-24">
+          <div class="goal" id="goal"></div>
+          <section><h2>Siguiente en tu lista</h2><div class="shelf-scroll" id="next"></div></section>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="v-biblioteca" aria-labelledby="h-bib" hidden>
+      <div class="v-head"><h1 id="h-bib">Mi biblioteca</h1></div>
+      <div class="seg shelves" id="shelves" role="group" aria-label="Estantería"></div>
+      <div class="chips" id="formats" role="group" aria-label="Formato"></div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <section class="view" id="v-amigos" aria-labelledby="h-ami" hidden>
+      <div class="v-head"><h1 id="h-ami">Amigos</h1></div>
+      <section id="friend-tools" class="stack-12">
+        <div class="note" id="nick-cta" hidden>Elige tu <b>@usuario</b> y pon una foto para que tus amigos te encuentren. <button class="btn link" id="nick-cta-btn">Hacerlo ahora</button></div>
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <label for="fq" class="sr">Buscar amigos por usuario o correo</label>
+          <input id="fq" type="search" placeholder="Buscar por @usuario o correo" autocomplete="off" autocapitalize="none" enterkeyhint="search">
+        </div>
+        <ul class="res-list" id="fresults" aria-live="polite"></ul>
+      </section>
+      <section id="requests-sec" hidden><h2>Solicitudes de amistad</h2><ul class="res-list" id="requests"></ul></section>
+      <section id="myfriends-sec" hidden><h2 id="myfriends-h">Tus amigos</h2><ul class="fr-list" id="myfriends"></ul></section>
+      <section><h2>Qué están leyendo</h2><div class="people" id="friends"></div></section>
+      <section><h2>Actividad</h2><div class="feed" id="feed"></div></section>
+    </section>
+
+    <section class="view" id="v-mensajes" aria-labelledby="h-msg" hidden>
+      <div class="v-head"><h1 id="h-msg">Mensajes</h1></div>
+      <div class="msg-list" id="msg-list"></div>
+    </section>
+
+    <section class="view" id="v-buscar"aria-labelledby="h-bus" hidden>
+      <div class="v-head"><h1 id="h-bus">Buscar libros</h1></div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <label for="q" class="sr">Título, autor o ISBN</label>
+        <input id="q" type="search" placeholder="Título, autor o ISBN" autocomplete="off" enterkeyhint="search">
+      </div>
+      <button class="btn ghost scan-btn" data-scan><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M16.5 8v8"/></svg>Escanear el código de barras</button>
+      <div id="results" aria-live="polite"></div>
+      <p class="hint">Los datos y portadas vienen de Google Books, Apple Books y <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a>.</p>
+    </section>
+
+    <section class="view" id="v-progreso" aria-labelledby="h-pro" hidden>
+      <div class="v-head"><p class="eyebrow" id="year-l"></p><h1 id="h-pro">Tu año lector</h1></div>
+      <div class="stats" id="stats"></div>
+      <button class="btn year-btn" data-year>✨ Ver tu resumen del año</button>
+      <div class="split stats-split">
+        <div class="card"><h2>Libros terminados por mes</h2><div class="chart" id="chart"></div></div>
+        <div class="card stack-16">
+          <div class="goal-edit"><div><h2 class="m0">Reto del año</h2><p class="muted small">Libros que quieres terminar</p></div>
+            <div class="stepper"><button data-goal="-1" aria-label="Uno menos">−</button><b id="goal-n"></b><button data-goal="1" aria-label="Uno más">+</button></div></div>
+          <div id="facts" class="stack-10"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Ficha"></div></div>
+<div id="reader" class="reader" role="dialog" aria-modal="true" aria-labelledby="rd-title" hidden>
+  <div class="rd-bar"><button class="x" data-rdclose aria-label="Cerrar el lector">✕</button><p id="rd-title" class="rd-title"></p>
+    <button class="rd-btn" data-rdfont="-1" aria-label="Letra más pequeña">A−</button><button class="rd-btn" data-rdfont="1" aria-label="Letra más grande">A+</button></div>
+  <div id="rd-area" class="rd-area"></div>
+  <div class="rd-foot"><button class="rd-btn" data-rdprev aria-label="Página anterior">‹</button><span id="rd-pos" class="small muted num" aria-live="polite"></span><button class="rd-btn" data-rdnext aria-label="Página siguiente">›</button></div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+# Marcapaginapp — guía del proyecto para Claude Code
+
+App web (PWA) para llevar tus lecturas, estilo Goodreads pero más sencilla y pensada para el móvil,
+con parte social entre amigos. Todo en español (interfaz, textos y comentarios del código).
+
+- **Web publicada:** https://marcapaginapp.pages.dev (Cloudflare Pages, plan gratis)
+- **Antigua:** https://marcapaginapp.netlify.app (Netlify, sin actualizar; se puede borrar)
+- **Backend:** Supabase, proyecto `marcapaginas`, URL `https://lstppsvqsucaxdilniiv.supabase.co`
+- **Dueño y administrador:** cuenta `amrubioinfor@gmail.com` (tabla `public.admins`)
+
+## Cómo está hecha
+
+Sin framework ni compilación: HTML + CSS + JavaScript plano. Se publica la carpeta tal cual.
+
+| Archivo | Qué es |
+|---|---|
+| `index.html` | Estructura: pantallas de entrada, menú (Leyendo, Biblioteca, Amigos, Mensajes, Buscar, Progreso), lector EPUB |
+| `app.js` | Toda la lógica (~125 KB). Estado global `S` = biblioteca del usuario |
+| `styles.css` | Estilos con variables de color (`--bg`, `--fg`, `--primary`…) y modo claro/oscuro por `data-theme` |
+| `config.js` | URL y clave pública (anon) de Supabase + clave de Google Books. Son claves públicas de cliente |
+| `sw.js` | Service worker: caché «red primero» y notificaciones push. **Sube `CACHE` (`marcapaginas-vNN`) en cada publicación** |
+| `manifest.webmanifest`, `icons/` | App instalable. Logo: libro abierto con taza de café (`icons/icon.svg`) |
+| `supabase/*.sql` | Esquema de la base de datos, ya ejecutado (orden: schema, amistades, cuenta, libros, chat, avisos, admin) |
+| `supabase/functions/notify` | Edge Function: avisa de mensajes nuevos (Web Push sin contenido + correo por Gmail) |
+| `supabase/functions/admin` | Edge Function: panel de administración (listar, cambiar correo, enviar reseteo, borrar cuenta) |
+
+Librerías por CDN: supabase-js 2.45.4, html5-qrcode 2.3.8 (escáner ISBN), JSZip 3.10.1 + epub.js 0.3.93 (lector).
+Se cargan solo cuando hacen falta.
+
+## Datos (Supabase)
+
+- `profiles` (nombre, `nick`, `avatar_url`, `notify_email`), `libraries` (un JSON por usuario con `books`, `goal`, `log`, `removed`)
+- `feed`, `likes`, `comments` (actividad), `friendships` (solicitudes que hay que aceptar; amigos solo por @nick o correo exacto)
+- `messages` (chat solo entre amigos aceptados), `push_subs` (dispositivos con notificaciones), `app_keys` (clave VAPID, privada)
+- `admins` (quién es administrador; solo se añade por SQL)
+- Almacenes: `avatars` (público) y `ebooks` (privado, cada usuario solo ve su carpeta `<id>/`)
+- RLS activado en todo. Funciones SQL: `is_friend`, `find_users`, `nick_taken`, `delete_my_account`
+- Secretos de las Edge Functions: `GMAIL_USER`, `GMAIL_APP_PASSWORD` (puestos por el dueño; no pedirlos ni escribirlos)
+- Auth: correo + contraseña, «Confirm email» desactivado, SMTP de Gmail para el correo de recuperar contraseña
+
+Los libros se fusionan entre dispositivos por libro (`t` = última modificación, `removed` = borrados): ver `mergeInto`.
+
+## Funciones principales (para orientarse en app.js)
+
+`renderAll`, `go(vista)`, `renderSheet` (fichas/modales por `openId`), `sheetBook`, `setStatus`, `setProgress`,
+`renderFriends`, `renderMessages`, `sheetChat`, `openBook` (lector EPUB), `noticesHTML` / `pushOn` (avisos),
+`sheetAdmin` / `adminCall`, `importGoodreads`, `findCover` (portadas: Open Library → Google Books → Apple Books).
+
+## Probar en local
+
+Es una web estática: sirve la carpeta con cualquier servidor, por ejemplo `npx serve .` o
+`python -m http.server 5173`, y abre http://localhost:5173. Usa la base de datos real de Supabase.
+
+## Publicar
+
+El código está en GitHub (repositorio privado). **Cada `git push` a `main` publica solo**: lo hace
+`.github/workflows/publicar.yml`, que copia solo los archivos de la web y pone en `CACHE` de `sw.js`
+el código del commit (no hace falta subirlo a mano). Necesita el secreto `CLOUDFLARE_API_TOKEN` en GitHub.
+
+1. Hacer el cambio, `git commit` y `git push`.
+2. Ver que la acción «Publicar en Cloudflare Pages» sale en verde (pestaña Actions de GitHub).
+3. Comprobar en la web publicada que `sw.js` tiene el commit nuevo.
+
+Plan B a mano: Cloudflare → Workers y Pages → `marcapaginapp` → «Crear una nueva implementación» → arrastrar la carpeta.
+
+Las Edge Functions se cambian en el panel de Supabase (Edge Functions → la función → Code) o con la CLI de Supabase.
+
+## Normas acordadas con el dueño
+
+- No compartir archivos de libros con derechos de autor entre usuarios (los EPUB/PDF son privados de cada uno).
+- Las contraseñas nunca las escribe ni las genera Claude: cada persona elige la suya (registro o «¿Olvidaste tu contraseña?").
+- No usar ni mostrar la clave `service_role` de Supabase.
+- Textos de la app en español cercano y claro.

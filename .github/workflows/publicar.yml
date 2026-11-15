@@ -1,0 +1,31 @@
+# Publica la web en Cloudflare Pages cada vez que se sube un cambio a la rama main.
+# Solo se publican los archivos de la app (no los .sql, las funciones ni las guías).
+# El número de caché de sw.js se pone solo con el commit, así cada publicación se nota al momento.
+name: Publicar en Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar la carpeta de la web
+        run: |
+          mkdir _site
+          cp -r index.html app.js styles.css config.js sw.js manifest.webmanifest icons _site/
+          sed -i "s/const CACHE = 'marcapaginas-[^']*'/const CACHE = 'marcapaginas-${GITHUB_SHA::7}'/" _site/sw.js
+          grep "const CACHE" _site/sw.js
+
+      - name: Subir a Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: d241d8c16d4ca46a2f00c054da6680e9
+          command: pages deploy _site --project-name=marcapaginapp --branch=main --commit-dirty=true
