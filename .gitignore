@@ -2,6 +2,8 @@
 node_modules/
 _site/
 .env
+# Montaje local para hacer las capturas de conoce.html
+_captura.*
 # Claves de firma de la app de Android: nunca al repositorio
 *.keystore
 *.jks

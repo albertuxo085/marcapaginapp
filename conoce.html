@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Conoce Marcapaginapp</title>
+<meta name="description" content="Marcapaginapp: apunta lo que lees, compártelo con tus amigos y descubre tu año lector. Así funciona, paso a paso.">
+<meta name="theme-color" content="#0F6E66">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Marcapaginapp">
+<meta property="og:title" content="Conoce Marcapaginapp">
+<meta property="og:description" content="Apunta lo que lees, compártelo con tus amigos y descubre tu año lector.">
+<meta property="og:url" content="https://marcapaginapp.pages.dev/conoce.html">
+<meta property="og:image" content="https://marcapaginapp.pages.dev/icons/og.png">
+<meta property="og:locale" content="es_ES">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap">
+<style>
+:root{
+  --bg:#F2F5F4;--surface:#FFFFFF;--surface-2:#E6ECEA;--fg:#13201E;--muted:#566865;--line:#D3DCD9;
+  --primary:#0F6E66;--on-primary:#FFFFFF;--hl:#F2C94C;--hl-ink:#3A2E00;--deep:#16302B;--mint:#C9E4CA;
+  --shadow:0 1px 2px rgba(15,40,36,.08),0 18px 50px rgba(15,40,36,.14);
+  --font-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --font-body:"Atkinson Hyperlegible",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0E1413;--surface:#172020;--surface-2:#202B2A;--fg:#E6EEEC;--muted:#94A6A2;--line:#2A3735;
+  --primary:#5CC7BA;--on-primary:#062521;--hl:#E8C14A;--hl-ink:#2A2100;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1413;--surface:#172020;--surface-2:#202B2A;--fg:#E6EEEC;--muted:#94A6A2;--line:#2A3735;
+  --primary:#5CC7BA;--on-primary:#062521;--hl:#E8C14A;--hl-ink:#2A2100;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45);color-scheme:dark}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 var(--font-body);-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+a{color:var(--primary)}
+h1,h2,h3{font-family:var(--font-display);line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.01em}
+p{margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.eyebrow{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;color:var(--primary)}
+.muted{color:var(--muted)}
+mark{background:linear-gradient(transparent 58%,var(--hl) 58%);color:inherit;padding:0 .05em}
+
+/* Cabecera */
+.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:800;font-size:1.2rem;color:var(--fg);text-decoration:none}
+.brand img{width:34px;height:34px;border-radius:9px}
+.brand em{font-style:normal;color:var(--primary)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 22px;border-radius:999px;font-weight:700;text-decoration:none;font-size:1rem;border:0;cursor:pointer;white-space:nowrap}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.ghost{background:var(--surface-2);color:var(--fg)}
+.btn.small{min-height:40px;padding:8px 16px;font-size:.92rem}
+.btn:focus-visible{outline:3px solid var(--hl);outline-offset:3px}
+
+/* Portada */
+.hero{padding:56px 0 24px;overflow:hidden}
+.hero .wrap{display:grid;gap:40px;align-items:center}
+.hero h1{font-size:clamp(2.6rem,9vw,4.6rem);font-weight:800}
+.hero .lead{font-size:clamp(1.08rem,2.4vw,1.3rem);color:var(--muted);margin-top:18px;max-width:34ch}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.hero-phones{position:relative;height:520px;max-width:440px;width:100%;margin:0 auto}
+.hero-phones .phone{position:absolute;width:56%}
+.hero-phones .phone:first-child{left:0;top:30px;transform:rotate(-5deg)}
+.hero-phones .phone:last-child{right:0;top:0;transform:rotate(4deg)}
+@media (min-width:880px){.hero .wrap{grid-template-columns:1.1fr .9fr}.hero{padding:80px 0 40px}}
+
+/* Móvil */
+.phone{border-radius:34px;padding:9px;background:#0b1211;box-shadow:var(--shadow)}
+.phone img{border-radius:26px;width:100%;height:auto;aspect-ratio:750/1624;object-fit:cover;background:var(--surface-2)}
+
+/* Gracias */
+.thanks{padding:64px 0}
+.thanks .card{background:var(--deep);color:#fff;border-radius:32px;padding:clamp(28px,5vw,56px);position:relative;overflow:hidden}
+.thanks .card::after{content:"";position:absolute;right:-90px;top:-90px;width:280px;height:280px;border-radius:50%;background:rgba(242,201,76,.12)}
+.thanks .eyebrow{color:var(--hl)}
+.thanks h2{font-size:clamp(2rem,6vw,3.2rem);margin:10px 0 20px;position:relative}
+.thanks p{font-size:1.12rem;color:#D8E9E1;max-width:62ch;position:relative}
+.thanks p+p{margin-top:14px}
+.thanks .sig{font-family:var(--font-display);font-weight:800;color:var(--hl);font-size:1.3rem}
+.thanks .fine{font-size:.85rem;color:#9FC2B5;margin-top:22px}
+
+/* Pasos */
+.how{padding:24px 0 40px}
+.how>.wrap>h2{font-size:clamp(2rem,6vw,3rem)}
+.how>.wrap>.lead{color:var(--muted);margin-top:10px;font-size:1.1rem;max-width:56ch}
+.steps{list-style:none;margin:40px 0 0;padding:0;display:grid;gap:72px;counter-reset:paso}
+.step{display:grid;gap:28px;align-items:center}
+.step .phone{width:min(300px,78vw);margin:0 auto}
+.step .num{counter-increment:paso;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--hl);color:var(--hl-ink);font-family:var(--font-display);font-weight:800;font-size:1.2rem}
+.step .num::before{content:counter(paso)}
+.step h3{font-size:clamp(1.5rem,4vw,2.1rem);margin:14px 0 10px}
+.step p{color:var(--muted);font-size:1.08rem;max-width:46ch}
+.step ul{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.step li{display:flex;gap:10px;align-items:flex-start}
+.step li::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;background:var(--primary);margin-top:.6em}
+@media (min-width:880px){
+  .step{grid-template-columns:1fr 1fr;gap:56px}
+  .step:nth-child(even) .phone{order:2}
+}
+
+/* Tu año lector */
+.year{padding:64px 0;background:var(--deep);color:#fff;margin-top:24px}
+.year .eyebrow{color:var(--hl)}
+.year h2{font-size:clamp(2rem,6vw,3.2rem);margin-top:10px}
+.year .lead{color:#C9E4CA;margin-top:12px;font-size:1.1rem;max-width:58ch}
+.reel{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:32px 20px 12px;margin:0 -20px;scrollbar-width:thin}
+.reel figure{margin:0;flex:0 0 min(240px,64vw);scroll-snap-align:center}
+.reel figcaption{margin-top:12px;font-size:.95rem;color:#C9E4CA;text-align:center}
+.reel .phone{background:#050a09}
+@media (min-width:1080px){.reel{justify-content:center;overflow:visible}}
+
+/* Dónde */
+.where{padding:64px 0}
+.where h2{font-size:clamp(2rem,6vw,3rem)}
+.cards{display:grid;gap:16px;margin-top:28px}
+@media (min-width:760px){.cards{grid-template-columns:repeat(3,1fr)}}
+.where .c{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:10px}
+.where .c .ico{font-size:2rem}
+.where .c h3{font-size:1.3rem}
+.where .c p{color:var(--muted)}
+.where .c .btn{margin-top:auto;align-self:flex-start}
+
+/* Preguntas */
+.faq{padding:24px 0 64px}
+.faq h2{font-size:clamp(1.8rem,5vw,2.6rem);margin-bottom:20px}
+.faq details{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:4px 20px;margin-top:10px}
+.faq summary{cursor:pointer;font-weight:700;padding:14px 0;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:"+";font-family:var(--font-display);font-size:1.4rem;line-height:1;color:var(--primary)}
+.faq details[open] summary::after{content:"–"}
+.faq summary::-webkit-details-marker{display:none}
+.faq details p{color:var(--muted);padding-bottom:16px}
+
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);font-size:.95rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center}
+footer nav{display:flex;gap:18px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icons/icon-192.png" alt=""><span>Marcapagin<em>app</em></span></a>
+    <a class="btn primary small" href="./">Abrir la app</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Conoce Marcapaginapp</p>
+        <h1>Tus libros, <mark>sin líos</mark>.</h1>
+        <p class="lead">Una app sencilla para apuntar lo que lees, compartirlo con tus amigos y descubrir, cuando acaba el año, qué tipo de lector has sido.</p>
+        <div class="cta">
+          <a class="btn primary" href="./">Empezar ahora</a>
+          <a class="btn ghost" href="#como-funciona">Ver cómo funciona</a>
+        </div>
+      </div>
+      <div class="hero-phones" aria-hidden="true">
+        <div class="phone"><img src="conoce/biblioteca.jpg" alt="" width="750" height="1624"></div>
+        <div class="phone"><img src="conoce/leyendo.jpg" alt="" width="750" height="1624"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="thanks" aria-labelledby="h-gracias">
+    <div class="wrap">
+      <div class="card">
+        <p class="eyebrow">Antes de empezar</p>
+        <h2 id="h-gracias">Gracias, Goodreads</h2>
+        <p>Antes de Marcapaginapp hubo Goodreads. Durante años fue el lugar donde muchos apuntamos cada libro terminado, descubrimos lecturas gracias a otros lectores y nos pusimos retos que parecían imposibles.</p>
+        <p>Goodreads nos abrió la puerta a ese fascinante mundo de la lectura compartida, y esta app no existiría sin todo lo que aprendimos allí. Por eso Marcapaginapp entiende tu exportación de Goodreads tal cual: tu historia lectora viene contigo, con tus notas, tus opiniones y tus estanterías.</p>
+        <p class="sig">Gracias por abrir la puerta. 📚</p>
+        <p class="fine">Marcapaginapp es un proyecto independiente y no tiene relación con Goodreads ni con Amazon.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" id="como-funciona" aria-labelledby="h-como">
+    <div class="wrap">
+      <p class="eyebrow">Paso a paso</p>
+      <h2 id="h-como">Así funciona</h2>
+      <p class="lead">Todo lo que necesitas para llevar tus lecturas, y nada que te estorbe.</p>
+
+      <ol class="steps">
+        <li class="step">
+          <div class="phone"><img src="conoce/entrada.jpg" alt="Pantalla de entrada de Marcapaginapp con el lema «Tus libros, sin líos»" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Entra y trae tu biblioteca</h3>
+            <p>Crea tu cuenta con tu correo, o prueba sin cuenta y guarda tus libros solo en tu móvil.</p>
+            <ul>
+              <li>Importa tu biblioteca de <b>Goodreads</b> (el archivo CSV que te dan) o de <b>Google Play Libros</b>.</li>
+              <li>O empieza de cero: busca por título o autor, o escanea el código de barras del libro.</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/leyendo.jpg" alt="Pantalla Leyendo: resumen de la biblioteca y el libro que se está leyendo con su progreso" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Apunta por dónde vas</h3>
+            <p>Abre la app y lo primero que ves es lo que estás leyendo. Un toque y apuntas tu avance.</p>
+            <ul>
+              <li>Por página, por porcentaje o por capítulo, como te resulte más cómodo.</li>
+              <li>Un reto anual de libros y tu racha de días seguidos leyendo.</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/biblioteca.jpg" alt="Mi biblioteca: estanterías Quiero leer, Leyendo y Leídos con las portadas de los libros" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Tu biblioteca, ordenada</h3>
+            <p>Cuatro estanterías claras: <i>Quiero leer</i>, <i>Leyendo</i>, <i>Leídos</i> y <i>No terminados</i>.</p>
+            <ul>
+              <li>Portadas automáticas, con tu nota en estrellas.</li>
+              <li>Filtra por papel o electrónico, y encuentra los que aún no has valorado.</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/ficha.jpg" alt="Ficha de un libro: estado, formato y la opción de subir el EPUB o PDF" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Cada libro, su ficha</h3>
+            <p>Cambia su estado, elige el formato y escribe tu opinión cuando lo termines.</p>
+            <ul>
+              <li>¿Lo tienes en EPUB o PDF sin protección? Súbelo y léelo en el lector de la propia app.</li>
+              <li>Tus archivos son solo tuyos: nadie más puede verlos ni descargarlos.</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/amigos.jpg" alt="Actividad de los amigos: libros terminados, opiniones, me gusta y comentarios" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Lee con tus amigos</h3>
+            <p>Sigue lo que leen tus amigos, reacciona con un corazón y comenta sus lecturas.</p>
+            <ul>
+              <li>Encuéntralos por su @usuario: solo os veis si los dos aceptáis la amistad.</li>
+              <li>Mira qué opinan de un libro antes de empezarlo, y copia ideas de sus listas.</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/mensajes.jpg" alt="Mensajes: conversación con un amigo sobre un libro" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Habla de libros</h3>
+            <p>Un chat sencillo con tus amigos para recomendaros lecturas y comentarlas.</p>
+            <ul>
+              <li>Notificaciones en el móvil cuando te escriben, con quién y el principio del mensaje.</li>
+              <li>Si no las activas, un aviso por correo (y lo puedes quitar cuando quieras).</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/ocultar.jpg" alt="Ficha de un libro oculto: solo lo ve su dueño" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Tu privacidad, primero</h3>
+            <p>Tu biblioteca solo la ven tus amigos. Y si hay un libro que prefieres guardarte, lo ocultas.</p>
+            <ul>
+              <li>Un libro oculto se guarda aparte: tus amigos no lo reciben de ninguna forma.</li>
+              <li>Descarga todos tus datos o borra tu cuenta cuando quieras, desde la propia app.</li>
+            </ul>
+          </div>
+        </li>
+        <li class="step">
+          <div class="phone"><img src="conoce/progreso.jpg" alt="Progreso: libros, páginas y nota media del año, y gráfico de libros terminados por mes" width="750" height="1624" loading="lazy"></div>
+          <div>
+            <span class="num" aria-hidden="true"></span>
+            <h3>Mira cómo avanzas</h3>
+            <p>Libros, páginas y nota media del año, mes a mes, y cuánto te falta para tu reto.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="year" aria-labelledby="h-year">
+    <div class="wrap">
+      <p class="eyebrow">Cuando acaba el año</p>
+      <h2 id="h-year">Tu año lector</h2>
+      <p class="lead">Un resumen en historias, como los de tus apps de música: tus cifras, tu mejor mes, tu libro del año, tu perfil lector y cómo has quedado entre tus amigos. Y una imagen lista para compartir en Instagram, WhatsApp o donde quieras.</p>
+      <div class="reel">
+        <figure><div class="phone"><img src="conoce/historia-libros.jpg" alt="Historia: libros terminados en el año" width="750" height="1624" loading="lazy"></div><figcaption>Tus libros del año</figcaption></figure>
+        <figure><div class="phone"><img src="conoce/historia-perfil.jpg" alt="Historia: perfil lector «Amor por los tochos»" width="750" height="1624" loading="lazy"></div><figcaption>Tu perfil lector</figcaption></figure>
+        <figure><div class="phone"><img src="conoce/historia-amigos.jpg" alt="Historia: clasificación de libros leídos entre amigos" width="750" height="1624" loading="lazy"></div><figcaption>Con tus amigos</figcaption></figure>
+        <figure><div class="phone"><img src="conoce/historia-compartir.jpg" alt="Historia final: imagen del resumen y botones para compartir en redes" width="750" height="1624" loading="lazy"></div><figcaption>Compártelo</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="where" aria-labelledby="h-where">
+    <div class="wrap">
+      <p class="eyebrow">Gratis</p>
+      <h2 id="h-where">Llévala contigo</h2>
+      <div class="cards">
+        <div class="c">
+          <span class="ico" aria-hidden="true">🤖</span>
+          <h3>Android</h3>
+          <p>Una app de verdad, con sus notificaciones y sin navegador. Al instalarla, Android te pedirá permiso para «apps de origen desconocido»: es normal fuera de Google Play.</p>
+          <a class="btn primary small" href="descargas/marcapaginapp.apk" download="Marcapaginapp.apk">Descargar la app</a>
+        </div>
+        <div class="c">
+          <span class="ico" aria-hidden="true">🍎</span>
+          <h3>iPhone y iPad</h3>
+          <p>Abre la web en Safari, pulsa <b>Compartir</b> y luego <b>«Añadir a pantalla de inicio»</b>. Se abrirá como una app más.</p>
+          <a class="btn ghost small" href="./">Abrir en Safari</a>
+        </div>
+        <div class="c">
+          <span class="ico" aria-hidden="true">💻</span>
+          <h3>Ordenador</h3>
+          <p>Funciona en cualquier navegador, con tus libros sincronizados entre todos tus dispositivos.</p>
+          <a class="btn ghost small" href="./">Abrir la web</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" aria-labelledby="h-faq">
+    <div class="wrap">
+      <h2 id="h-faq">Preguntas frecuentes</h2>
+      <details><summary>¿Cuánto cuesta?</summary><p>Nada. Marcapaginapp es gratis, sin anuncios y sin vender tus datos.</p></details>
+      <details><summary>¿Quién puede ver mis libros?</summary><p>Solo tus amigos aceptados. Cualquiera puede encontrarte por tu @usuario, pero tiene que enviarte una solicitud y que la aceptes. Y los libros que ocultas no los ve nadie más que tú.</p></details>
+      <details><summary>Vengo de Goodreads, ¿pierdo algo?</summary><p>No. Exporta tu biblioteca desde Goodreads (te dan un archivo CSV) y tráela a Marcapaginapp: se conservan tus estanterías, notas, opiniones y fechas. Si ya tienes libros aquí, solo se añaden los nuevos.</p></details>
+      <details><summary>¿Puedo compartir libros electrónicos con mis amigos?</summary><p>No. Los EPUB y PDF que subes son solo para ti, por respeto a los derechos de autor. Lo que sí puedes compartir es lo que te ha parecido cada libro.</p></details>
+      <details><summary>¿Puedo llevarme mis datos?</summary><p>Sí, cuando quieras: desde tu cuenta descargas tu biblioteca en CSV (el mismo formato de Goodreads) o una copia completa. Y si borras tu cuenta, se borra todo.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Hecho con ☕ y muchos libros · Marcapaginapp</span>
+    <nav aria-label="Enlaces"><a href="./">Abrir la app</a><a href="privacidad.html">Privacidad</a><a href="mailto:amrubioinfor@gmail.com">Contacto</a></nav>
+  </div>
+</footer>
+
+<script>try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+</body>
+</html>

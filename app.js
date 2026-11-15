@@ -833,6 +833,7 @@ function sheetAccount(){
     <label class="btn ghost wide" for="csv">Traer mi biblioteca de Goodreads</label>
     <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>`;
   const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}
+    <a class="btn link" href="conoce.html" target="_blank" rel="noopener">Conoce Marcapaginapp: cómo funciona</a>
     <a class="btn link" href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>`;
   if(mode==='cloud')return `<div class="grab"></div><div class="sh-person">${avatar(me.id,'av lg')}<div class="stack-8"><h2>${esc(names[me.id]||'Tu cuenta')}</h2><p class="muted small">${esc(me.email||'')}</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
     <div class="row"><label class="btn ghost" for="avatar-file">${avatars[me.id]?'Cambiar foto':'Poner foto de perfil'}</label>${avatars[me.id]?'<button class="btn link" data-noavatar>Quitar foto</button>':''}</div>
