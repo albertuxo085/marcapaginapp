@@ -831,6 +831,7 @@ function sheetAccount(){
     ${cur==='auto'?'<p class="muted small">Automático usa el mismo modo que tu móvil u ordenador.</p>':''}</div>`;
   const imp=`${GOOGLE_CLIENT_ID?'<button class="btn ghost wide" data-gplay>Traer mi biblioteca de Google Play Libros</button>':''}
     <label class="btn ghost wide" for="csv">Traer mi biblioteca de Goodreads</label>
+    <button class="btn ghost wide" data-kindle>Traer mi biblioteca de Amazon Kindle</button>
     <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>`;
   const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}
     <a class="btn link" href="conoce.html" target="_blank" rel="noopener">Conoce Marcapaginapp: cómo funciona</a>
@@ -880,6 +881,16 @@ function sheetHelp(topic){
     </ol>
     <p class="tip">Puedes repetirlo cuando quieras: no se borra nada; se añaden los libros nuevos y se completa lo que falte.</p>
     <p class="tip"><b>¿Te sale «Este archivo no parece la exportación de Goodreads»?</b> Asegúrate de elegir el archivo que acaba en <b>.csv</b> y que no lo has abierto y guardado antes con Excel o Numbers, porque cambian su formato. Si es así, descárgalo otra vez.</p>`)}
+  ${sec('kindle','Cómo traer tus libros de Amazon Kindle',`
+    <p>Amazon no deja que otras apps lean tu biblioteca, pero te manda una copia de tus datos si se la pides. Marcapaginapp no tiene ninguna relación con Amazon.</p>
+    <ol>
+      <li>En el navegador, entra en tu cuenta de Amazon y abre <a href="https://www.amazon.es/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener">Solicitar tus datos</a>.</li>
+      <li>Elige <b>Kindle</b>, pulsa <b>Enviar solicitud</b> y confírmalo desde el correo que te llega.</li>
+      <li>En unos días (a veces semanas) Amazon te manda un enlace para descargar un archivo <b>.zip</b>.</li>
+      <li>Pulsa <kbd>Traer mi biblioteca de Amazon Kindle</kbd> (en tu cuenta o en la bienvenida) y elige ese archivo sin descomprimirlo.</li>
+      <li>Revisa la lista, cambia lo que quieras y pulsa <kbd>Guardar</kbd>.</li>
+    </ol>
+    <p class="tip">El archivo se lee en tu dispositivo y no se sube a ningún sitio. Los libros que ya tenías no se duplican.</p>`)}
   ${sec('add','Añadir libros',`<ul>
     <li><b>Buscar:</b> pestaña <kbd>Buscar</kbd>, escribe el título, el autor o el ISBN y pulsa <kbd>Añadir</kbd>.</li>
     <li><b>Escanear:</b> en <kbd>Buscar</kbd>, pulsa <kbd>Escanear el código de barras</kbd> y apunta a la contraportada. También puedes hacer una foto al código o escribir el ISBN.</li>
@@ -934,6 +945,7 @@ function renderSheet(){
   else if(openId.startsWith('c:'))html=sheetChat(openId.slice(2));
   else if(openId==='admin')html=sheetAdmin();
   else if(openId==='gplay')html=sheetGplay();
+  else if(openId==='kindle')html=sheetKindle();
   else{const b=S&&S.books.find(x=>x.id===openId);if(b)html=sheetBook(b)}
   if(!html){openId=null;w.hidden=true;return}
   // Los avisos en tiempo real repintan la ficha: se conserva lo que el lector esté escribiendo
@@ -1068,6 +1080,10 @@ document.addEventListener('click',e=>{
   if('gplay' in d){if(!GOOGLE_CLIENT_ID)return importPlayBooks();if(!NATIVE)loadGis().catch(()=>{}); // se va cargando mientras se lee el aviso
     openId='gplay';armed=null;return renderSheet()}
   if('gplaygo' in d){openId=null;renderSheet();return importPlayBooks()}
+  if('kindle' in d){if(kImp.step!=='busy')kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId='kindle';armed=null;return renderSheet()}
+  if(d.kall!==undefined){kImp.items.forEach(x=>{x.on=d.kall==='1'&&!x.dup});return renderSheet()}
+  if('kgo' in d)return kindleSave();
+  if('kcancel' in d){kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId=null;return renderSheet()}
   if('updreload' in d)return location.reload();
   if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
   if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
@@ -1397,6 +1413,279 @@ $('#csv').addEventListener('change',e=>{
     e.target.value=''};
   rd.readAsText(file);
 });
+
+/* ---------- Traer la biblioteca de Amazon Kindle (archivo «Solicitar tus datos») ----------
+   Amazon no tiene API para leer la biblioteca Kindle: el lector pide a Amazon la copia de sus datos (RGPD)
+   y sube aquí el ZIP (o los CSV/JSON de dentro). Se lee entero en el navegador; el archivo no se envía a ningún sitio.
+   Amazon no publica el formato y cambia los nombres de carpetas y columnas según la región y la época,
+   así que no se depende de rutas fijas: se mira cada CSV/JSON y se reconocen las columnas por su nombre.
+   Lo que se sabe del formato (fuentes públicas, sin un archivo real a mano):
+   - Digital.Content.Ownership/…json: un JSON por libro con el ASIN, el título («Product Name») y los derechos (fecha de compra).
+   - Digital-Ordering…/Digital Items.csv: pedidos digitales con ASIN, título, fecha del pedido y tipo de producto.
+   - Kindle.Devices.ReadingSession/…csv: sesiones de lectura (start_timestamp, end_timestamp, ASIN, content_type,
+     total_reading_millis…). No trae títulos: se cruza por ASIN.
+   - Kindle.ReadingInsights/…UserUniqueTitlesCompleted…: libros terminados y cuándo.
+   - Kindle.UnifiedLibraryIndex/…AuthorName…: autor de cada ASIN.
+   - whispersync.csv: posiciones de lectura (Annotation Type = kindle.last_read…) con fechas tipo «Thu Apr 14 05:17:55 UTC 2016».
+   KINDLE-INICIO (este bloque no usa la página: lo prueba pruebas/kindle.html) */
+const KINDLE=(()=>{
+  const nk=s=>String(s??'').replace(/([a-z])([A-Z])/g,'$1 $2').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const set=a=>new Set(a.map(nk));
+  // Nombres de columna (o de clave JSON) que se reconocen, ya normalizados: «ProductName» = «product name»
+  const COL={
+    asin:set(['ASIN','Asin','ASIN Id','Book ASIN','Content ASIN','Item ASIN','asin_id']),
+    title:set(['Title','Product Name','Book Title','Product Title','Title Name','Display Title','Item Name','Nombre del producto','Título','Titulo']),
+    author:set(['Author','Authors','Author Name','Author Names','Contributor','Contributors','Autor','Autores']),
+    type:set(['Content Type','Resource Type','Product Group','Product Type','Digital Content Type','Item Type','Category','Product Line']),
+    note:set(['Annotation Type']),
+    done:set(['Completion Date','Date Completed','Completed Date','Completed At','Completion Timestamp','Finish Date','Finished Date','Date Finished']),
+    last:set(['end_timestamp','End Timestamp','End Time','Last Read','Last Read Date','Last Reading Date','LastUpdatedDate','Customer modified date on device',
+      'Last Accessed','Last Accessed Date','Last Opened','start_timestamp','Start Timestamp','Start Time','Creation Date','Date']),
+    got:set(['Order Date','Purchase Date','Acquired Date','Acquisition Date','Acquired Time','Fulfilled Date','Purchased Date','Date Acquired','Order Day']),
+    pct:set(['Percent Read','Percentage Read','Percent','Percentage','Progress','Reading Progress','Percent Complete','Percent Completed','Read Percentage']),
+  };
+  // Lo que no es un libro (apps, música, vídeo, audiolibros, documentos personales, periódicos…)
+  const NOT_BOOK=/\b(app|apps|application|software|game|music|mp3|song|album|video|movie|tv|audible|audio|audiobook|pdoc|personal|document|newspaper|magazine|periodical|subscription|gift|alexa|skill)\b/;
+  // Carpetas del archivo que no son de Kindle o que no se deben leer (pedidos de la tienda física, Audible, música…)
+  const SKIP_PATH=/(^|[\/._ -])(retail|audible|music|video|prime ?video|alexa|appstore|kindle ?docs|personal ?doc|photos?|drive|advertising|payments?|address)/i;
+
+  // CSV con comillas y el separador que traiga la cabecera (coma, punto y coma o tabulador)
+  function csv(text){
+    text=String(text).replace(/^﻿/,'');const head=text.split('\n',5).join('\n');
+    const sep=[',',';','\t'].map(c=>[c,head.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+    const rows=[];let row=[],f='',q=false;
+    for(let i=0;i<text.length;i++){const c=text[i];
+      if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+      else if(c==='"')q=true;else if(c===sep){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+    if(f||row.length){row.push(f);rows.push(row)}return rows;
+  }
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,ene:1,abr:4,ago:8,dic:12};
+  const pad=n=>String(n).padStart(2,'0');
+  // Fecha a «AAAA-MM-DD». Admite ISO, milisegundos, «Thu Apr 14 05:17:55 UTC 2016» y dd/mm/aaaa (o mm/dd si no cabe otra)
+  function day(v,now=Date.now()){
+    let s=String(v??'').trim(),y,m,d;if(!s||/^(n\/?a|null|none|-)$/i.test(s))return '';
+    let r;
+    if(/^\d{12,13}$/.test(s)){const t=new Date(+s);y=t.getUTCFullYear();m=t.getUTCMonth()+1;d=t.getUTCDate()}
+    else if(/^\d{10}$/.test(s)&&+s>7e8){const t=new Date(s*1000);y=t.getUTCFullYear();m=t.getUTCMonth()+1;d=t.getUTCDate()}
+    else if(r=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/)){y=+r[1];m=+r[2];d=+r[3]}
+    else if(r=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/)){y=+r[3];let a=+r[1],b=+r[2];if(a<=12&&b>12)[a,b]=[b,a];d=a;m=b}
+    else if(r=s.match(/^(?:[a-z]{3},? )?([a-z]{3})[a-z]* (\d{1,2})(?: [\d:]+)?(?: [a-z]{2,5})? (\d{4})$/i)){m=MON[r[1].toLowerCase()];d=+r[2];y=+r[3]}
+    else if(r=s.match(/^(\d{1,2}) ([a-z]{3})[a-z]*\.? (\d{4})/i)){d=+r[1];m=MON[r[2].toLowerCase()];y=+r[3]}
+    else{const t=Date.parse(s);if(isNaN(t))return '';const o=new Date(t);y=o.getUTCFullYear();m=o.getUTCMonth()+1;d=o.getUTCDate()}
+    if(!m||m>12||!d||d>31||y<1995||y>new Date(now).getUTCFullYear()+1)return '';
+    return `${y}-${pad(m)}-${pad(d)}`;
+  }
+  const isAsin=v=>/^(B0[0-9A-Z]{8}|[0-9]{9}[0-9X])$/.test(v);
+  // Amazon añade a veces «(Spanish Edition)», «Edición Kindle»… y en algunos listados «Título eBook : Autor: Tienda Kindle»
+  function cleanTitle(t){
+    t=String(t||'').replace(/\s+/g,' ').trim();let author='';
+    const m=t.match(/^(.+?)\s+(?:e-?book(?: kindle)?|kindle edition|edici[oó]n kindle)\s*:\s*([^:]+?)(?:\s*:\s*(?:kindle store|tienda kindle|boutique kindle|kindle-shop)\b.*)?$/i);
+    if(m){t=m[1];author=m[2].trim()}
+    t=t.replace(/\s*[\(\[](?:spanish|english|french|german|italian|portuguese|catalan) edition[\)\]]/ig,'')
+      .replace(/\s*[\(\[]?(?:edici[oó]n kindle|kindle edition|ebook kindle)[\)\]]?\s*$/i,'').trim();
+    return {title:t,author};
+  }
+  // Una fila (CSV) o un objeto (JSON) como lista de [nombre normalizado, valor]
+  const pick=(pairs,cols)=>{for(const [k,v] of pairs)if(cols.has(k)&&String(v??'').trim())return String(v).trim();return ''};
+  function fromPairs(pairs,path,acc){
+    const asin=pick(pairs,COL.asin).toUpperCase().replace(/[^0-9A-Z]/g,'');if(!isAsin(asin))return;
+    const type=nk(pick(pairs,COL.type)),note=nk(pick(pairs,COL.note));
+    if(type&&NOT_BOOK.test(type)&&!/\bbook\b|ebook|kindle/.test(type.replace(/audio ?book/,'')))return;
+    if(note&&!/^kindle/.test(note))return; // whispersync: solo lo de Kindle (no Audible)
+    const raw=pick(pairs,COL.title),{title,author:a2}=cleanTitle(raw),author=pick(pairs,COL.author)||a2;
+    const doneFile=/complet|finish/i.test(path);
+    const done=day(pick(pairs,COL.done))||(doneFile?day(pick(pairs,COL.last))||day(pick(pairs,COL.got)):'');
+    const last=doneFile?'':day(pick(pairs,COL.last)),got=day(pick(pairs,COL.got));
+    let pct=parseFloat(String(pick(pairs,COL.pct)).replace(',','.').replace('%',''));
+    if(!(pct>=0))pct=-1;else if(pct<=1&&/[.,]/.test(pick(pairs,COL.pct))&&!/%/.test(pick(pairs,COL.pct)))pct*=100;
+    const r=acc.get(asin)||{asin,title:'',author:'',got:'',last:'',done:'',pct:-1,src:new Set()};
+    if(title&&(!r.title||title.length<r.title.length))r.title=title; // el más corto suele ser el limpio
+    if(author&&!r.author)r.author=author.replace(/\s*\(.*?\)\s*/g,' ').trim();
+    if(got&&(!r.got||got<r.got))r.got=got;
+    if(last&&last>r.last)r.last=last;
+    if(done&&done>r.done)r.done=done;
+    if(doneFile&&!r.done)r.done='?'; // está en la lista de terminados aunque no diga cuándo
+    if(pct>r.pct)r.pct=Math.min(100,pct);
+    r.src.add(path.split('/').pop());acc.set(asin,r);acc.hits=(acc.hits||0)+1;
+  }
+  // JSON: cada objeto con un único ASIN dentro (contando sus hijos) es un libro; si tiene varios, se baja un nivel
+  function fromJSON(o,path,acc){
+    const leaves=(n,out=[])=>{if(Array.isArray(n))n.forEach(x=>leaves(x,out));else if(n&&typeof n==='object')
+      for(const [k,v] of Object.entries(n)){if(v&&typeof v==='object')leaves(v,out);else out.push([nk(k),v])}return out};
+    const walk=n=>{
+      if(Array.isArray(n))return n.forEach(walk);if(!n||typeof n!=='object')return;
+      const ls=leaves(n),asins=new Set(ls.filter(([k,v])=>COL.asin.has(k)&&v).map(([,v])=>String(v).toUpperCase()));
+      if(asins.size===1)fromPairs(ls,path,acc);else if(asins.size>1)Object.values(n).forEach(walk);
+    };
+    walk(o);
+  }
+  // files: [{path, text}]. Devuelve los libros (con título) y cuántos ASIN quedaron sin título
+  function parse(files,now=Date.now()){
+    const acc=new Map();let used=0;
+    for(const {path,text} of files){
+      if(SKIP_PATH.test(path))continue;const h0=acc.hits||0;
+      try{
+        if(/\.json$/i.test(path)||/^\s*[\[{]/.test(text.slice(0,50)))fromJSON(JSON.parse(text),path,acc);
+        else{const rows=csv(text);if(rows.length<2)continue;
+          // Algunos CSV traen líneas de título antes de la cabecera: se busca la primera fila con una columna ASIN
+          const hi=rows.slice(0,5).findIndex(r=>r.some(h=>COL.asin.has(nk(h))));if(hi<0)continue;
+          const head=rows[hi].map(nk);
+          for(const row of rows.slice(hi+1))if(row.length>1)fromPairs(head.map((h,i)=>[h,row[i]]),path,acc);}
+      }catch(e){continue}
+      if((acc.hits||0)>h0)used++;
+    }
+    const recent=iso=>iso&&now-Date.parse(iso+'T12:00:00Z')<120*864e5;
+    const all=[...acc.values()],books=[];let untitled=0;
+    for(const r of all){
+      if(!r.title){untitled++;continue}
+      // Terminado (o casi al 100 %) → leído; leído en los últimos 4 meses → leyendo; el resto → quiero leer
+      const status=r.done||r.pct>=97?'read':recent(r.last)?'reading':'want';
+      books.push({asin:r.asin,title:r.title,author:r.author,status,dateRead:r.done&&r.done!=='?'?r.done:status==='read'?r.last:'',
+        last:r.last,got:r.got,pct:r.pct,src:[...r.src]});
+    }
+    const ord={reading:0,read:1,want:2};
+    books.sort((a,b)=>ord[a.status]-ord[b.status]||(b.dateRead||b.last||b.got).localeCompare(a.dateRead||a.last||a.got)||a.title.localeCompare(b.title));
+    return {books,untitled,files:used};
+  }
+  return {parse,csv,day,cleanTitle};
+})();
+/* KINDLE-FIN */
+// Estado de la importación de Kindle: paso (intro, leyendo, revisar), libros encontrados y cómo va el completar datos
+let kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};
+const KST={read:'Leído',reading:'Leyendo',want:'Quiero leer'};
+function loadJSZip(){return window.JSZip?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src=EPUB_LIBS[0];s.onload=ok;s.onerror=ko;document.head.append(s)})}
+// Saca los CSV/JSON del ZIP de Amazon (que a veces trae otros ZIP dentro, uno por categoría) o de los archivos sueltos
+async function kindleTexts(files){
+  const out=[];
+  const fromZip=async(data,base,depth)=>{
+    await loadJSZip();const z=await JSZip.loadAsync(data);
+    for(const e of Object.values(z.files)){
+      if(e.dir)continue;const p=base+e.name;
+      if(/\.zip$/i.test(p)&&depth<2){await fromZip(await e.async('arraybuffer'),p+'/',depth+1);continue}
+      if(/\.(csv|json|txt)$/i.test(p)&&!/(^|\/)(__macosx|\.)/i.test(p))out.push({path:p,text:await e.async('string')});
+    }
+  };
+  for(const f of files){
+    if(/\.zip$/i.test(f.name))await fromZip(f,'',0);
+    else out.push({path:f.name,text:await f.text()});
+  }
+  return out;
+}
+// Mismo libro que uno de la biblioteca: mismo ASIN, o mismo título (sin subtítulo ni serie) y algún apellido en común
+function kindleDup(it,books){
+  return books.find(b=>b.asin&&b.asin===it.asin)||books.find(b=>words(b.title)&&words(b.title)===words(it.title)&&(!it.author||sameBook(b,it.title,it.author)));
+}
+async function kindleRead(files){
+  kImp={step:'busy',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId='kindle';renderSheet();
+  try{
+    const texts=await kindleTexts(files);
+    const res=KINDLE.parse(texts);
+    if(!res.books.length){
+      kImp={...kImp,step:'intro',err:res.untitled?`El archivo tiene ${res.untitled} libros, pero sin título (solo el código de Amazon), así que no se pueden reconocer. Prueba con el ZIP completo de Amazon, no solo con un archivo de dentro.`
+        :'No he encontrado libros de Kindle en este archivo. Elige el ZIP que te ha mandado Amazon tal cual, sin descomprimir.'};
+      return renderSheet();
+    }
+    const mine=S&&!S.sample?S.books:[];
+    kImp={...kImp,step:'review',untitled:res.untitled,items:res.books.map((b,i)=>{const d=kindleDup(b,mine);
+      return {...b,i,dup:d?d.id:'',on:!d,author:b.author||(d?d.author:''),pages:0,isbn:'',cover:d&&d.cover||''}})};
+    renderSheet();kindleEnrich();
+  }catch(e){console.error('Kindle:',e);kImp={...kImp,step:'intro',err:'No se ha podido leer el archivo. Comprueba que es el ZIP de Amazon (o un CSV/JSON de dentro) y vuelve a probar.'};renderSheet()}
+}
+// Completa autor, páginas, ISBN y portada con la búsqueda de libros de siempre (Google Books → Open Library),
+// de uno en uno para no pasar del límite de Google. Primero los que no tienen autor.
+async function kindleEnrich(){
+  const todo=kImp.items.filter(x=>!x.dup),run=kImp,list=[...todo.filter(x=>!x.author),...todo.filter(x=>x.author).slice(0,80)];
+  run.enrich={done:0,total:list.length};
+  for(const it of list){
+    if(kImp!==run||run.step!=='review')return;
+    const t=cleanT(it.title),q=`intitle:${t}${it.author?` inauthor:${cleanT(it.author)}`:''}`;
+    let hits=[];
+    if(Date.now()>=googlePause){try{hits=await googleBooks(q,3)}catch(e){googlePause=Date.now()+(e.message==='403'?864e5:9e4)}}
+    let h=hits.find(x=>sameBook(it,x.title,x.author));
+    if(!h){hits=await openLibraryBooks(`title=${encodeURIComponent(t)}${it.author?`&author=${encodeURIComponent(cleanT(it.author))}`:''}`,3);h=hits.find(x=>sameBook(it,x.title,x.author))}
+    if(h){if(!it.author&&h.author!=='Autor desconocido')it.author=h.author;it.pages=it.pages||h.pages||0;it.isbn=it.isbn||String(h.isbn||'').replace(/[^0-9X]/gi,'');it.cover=it.cover||h.cover||''}
+    run.enrich.done++;kindleRow(it);
+    await new Promise(r=>setTimeout(r,Date.now()<googlePause?300:1100));
+  }
+}
+// Repinta solo una fila y el contador (no toda la ficha, para no mover lo que el lector está tocando)
+function kindleRow(it){
+  const li=$('#ki-'+it.i);if(li)li.outerHTML=kindleItemHTML(it);
+  const p=$('#ki-prog');if(p)p.innerHTML=kindleProgHTML();
+}
+const kindleProgHTML=()=>{const e=kImp.enrich;return e.total&&e.done<e.total?`Buscando autores y portadas… ${e.done} de ${e.total}. Puedes guardar ya: las portadas que falten se buscan después.`:''};
+function kindleItemHTML(it){
+  const when=it.status==='read'&&it.dateRead?`terminado el ${fmtDate(it.dateRead)}`:it.last?`leído por última vez el ${fmtDate(it.last)}`:it.got?`conseguido el ${fmtDate(it.got)}`:'';
+  const pct=it.pct>0&&it.pct<100?` · ${Math.round(it.pct)} %`:'';
+  return `<li class="res ki${it.on?'':' off'}" id="ki-${it.i}"><input type="checkbox" id="kc-${it.i}" data-kon="${it.i}"${it.on?' checked':''} aria-label="Traer «${esc(it.title)}»">
+    <label for="kc-${it.i}" class="ki-cv">${cover({title:it.title,author:it.author,cover:it.cover})}</label>
+    <label for="kc-${it.i}" class="res-body"><b>${esc(it.title)}</b><span>${esc(it.author||'Autor desconocido')}</span>
+      <span>${it.dup?'<em>Ya lo tienes (márcalo para ponerlo al día)</em>':esc(when+pct)}</span></label>
+    <select data-kst="${it.i}" aria-label="Estado de «${esc(it.title)}»">${Object.entries(KST).map(([k,l])=>`<option value="${k}"${k===it.status?' selected':''}>${l}</option>`).join('')}</select></li>`;
+}
+function sheetKindle(){
+  const head=t=>`<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">${t}</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>`;
+  const indep='<p class="note">Marcapaginapp es un proyecto independiente y no tiene ninguna relación con Amazon. Kindle es una marca de Amazon.</p>';
+  if(kImp.step==='busy')return `${head('Traer de Amazon Kindle')}<p>Leyendo el archivo de Amazon en tu dispositivo…</p><p class="muted small">Puede tardar un poco si tienes muchos libros.</p>`;
+  if(kImp.step==='review'){
+    const its=kImp.items,n=its.filter(x=>x.on).length,dups=its.filter(x=>x.dup).length;
+    return `${head('Revisa tus libros de Kindle')}<div class="stack-10">
+      <p class="muted small">He encontrado <b>${its.length}</b> libros${dups?`; <b>${dups}</b> ya estaban en tu biblioteca y van sin marcar`:''}.
+        Elige cuáles traer y en qué lista va cada uno.${kImp.untitled===1?' Otro no traía título y no se puede reconocer.':kImp.untitled?` Otros ${kImp.untitled} no traían título y no se pueden reconocer.`:''}</p>
+      <p class="muted small" id="ki-prog" aria-live="polite">${kindleProgHTML()}</p>
+      <div class="row"><button class="btn ghost" data-kall="1">Marcar todos</button><button class="btn ghost" data-kall="0">Ninguno</button></div>
+      <ul class="res-list ki-list">${its.map(kindleItemHTML).join('')}</ul>
+      <div class="ki-save"><button class="btn wide" data-kgo${n?'':' disabled'}>${n?`Guardar ${n} ${n===1?'libro':'libros'}`:'Marca algún libro'}</button>
+      <button class="btn link" data-kcancel>Cancelar</button></div>${indep}</div>`;
+  }
+  return `${head('Traer de Amazon Kindle')}<div class="stack-10">
+    <p>Amazon no deja que otras apps lean tu biblioteca Kindle, pero te da una copia de tus datos si se la pides. Con ese archivo traemos tus libros.</p>
+    ${kImp.err?`<p class="err" role="alert">${esc(kImp.err)}</p>`:''}
+    <details${kImp.err?'':' open'}><summary><b>Cómo pedirle el archivo a Amazon</b></summary><ol class="stack-8" style="padding-left:1.3em">
+      <li>Entra en Amazon desde el navegador (mejor en el ordenador) e inicia sesión.</li>
+      <li>Abre <a href="https://www.amazon.es/hz/privacy-central/data-requests/preview.html" target="_blank" rel="noopener">Solicitar tus datos</a>
+        (en tu cuenta de Amazon, apartado de privacidad). Si compras en otra tienda, como amazon.com, usa esa.</li>
+      <li>En la lista, elige <b>Kindle</b> y pulsa <b>Enviar solicitud</b>.</li>
+      <li>Confirma con el enlace que te manda Amazon por correo.</li>
+      <li>Amazon tarda unos días (a veces varias semanas). Cuando esté, te escribe con un enlace para descargar un archivo <b>.zip</b>.</li>
+      <li>Vuelve aquí y elige ese archivo tal cual, sin descomprimir.</li></ol></details>
+    <p class="tip">El archivo se lee aquí mismo, en tu dispositivo: no se sube a ningún sitio. Solo se guardan los libros que elijas, con su título, autor y estado.</p>
+    <label class="btn wide" for="kindle-file">Elegir el archivo de Amazon</label>
+    <p class="muted small">También vale con los archivos .csv o .json que hay dentro del ZIP.</p>${indep}</div>`;
+}
+function kindleSave(){
+  const sel=kImp.items.filter(x=>x.on);if(!sel.length)return;
+  const had=S&&S.books.length&&!S.sample,base=had?S.books:[];let added=0,updated=0;
+  const fresh=[];
+  for(const it of sel){
+    const o=it.dup&&base.find(b=>b.id===it.dup);
+    if(o){// Lo que el lector ya apuntó aquí manda: solo se completa lo que falta y se avanza desde «Quiero leer»
+      const up=o.status==='want'&&it.status!=='want';
+      Object.assign(o,{asin:o.asin||it.asin,format:!o.format?'ebook':o.format==='paper'?'both':o.format,isbn:o.isbn||it.isbn,pages:o.pages||it.pages,
+        status:up?it.status:o.status,dateRead:o.dateRead||(up&&it.status==='read'?it.dateRead:''),page:up&&it.status==='read'?(o.pages||it.pages):o.page});
+      touch(o);updated++;continue}
+    const p=it.pages||0;
+    fresh.push(mk(it.title,it.author||'Autor desconocido',p,it.status,{asin:it.asin,isbn:it.isbn,format:'ebook',
+      cover:it.cover||(it.isbn?`https://covers.openlibrary.org/b/isbn/${it.isbn}-M.jpg?default=false`:''),
+      dateRead:it.status==='read'?it.dateRead:'',page:it.status==='read'?p:0}));added++;
+  }
+  kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};
+  startLib({...(S||{}),books:[...fresh,...base],goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:added});
+  const nb=(n,one,many)=>`${n} ${n===1?one:many}`;
+  toast(added&&updated?`Kindle: ${nb(added,'libro añadido','libros añadidos')} y ${nb(updated,'puesto al día','puestos al día')}`
+    :added?`${nb(added,'libro traído','libros traídos')} de Kindle`:`${nb(updated,'libro puesto','libros puestos')} al día`);
+}
+$('#kindle-file').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)kindleRead(fs)});
+// Marcar/desmarcar y cambiar de lista en la revisión, sin repintar toda la ficha
+document.addEventListener('change',e=>{
+  const t=e.target,d=t.dataset||{};if(openId!=='kindle'||kImp.step!=='review')return;
+  const it=kImp.items[d.kon??d.kst];if(!it)return;
+  if(d.kon!==undefined){it.on=t.checked;t.closest('li').classList.toggle('off',!it.on)}
+  if(d.kst!==undefined)it.status=t.value;
+  kindleSaveBtn();
+});
+function kindleSaveBtn(){const n=kImp.items.filter(x=>x.on).length,b=$('[data-kgo]');if(!b)return;
+  b.disabled=!n;b.textContent=n?`Guardar ${n} ${n===1?'libro':'libros'}`:'Marca algún libro'}
 
 /* ---------- Mensajes privados entre amigos (solo texto) ----------
    La base de datos solo deja escribir a amigos aceptados y cada mensaje lo ven solo los dos. */

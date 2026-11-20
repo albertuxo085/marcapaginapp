@@ -219,6 +219,13 @@ textarea:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
 .cover-pick button{border:0;background:none;padding:0;display:flex;flex-direction:column;gap:4px;text-align:center}
 .cover-pick small{font-size:.72rem;color:var(--muted)}
 .cover-pick button:hover .cover,.cover-pick button:focus-visible .cover{outline:3px solid var(--primary);outline-offset:2px}
+.ki{grid-template-columns:auto 44px minmax(0,1fr) auto;align-items:center}
+.ki input[type=checkbox]{width:20px;height:20px;accent-color:var(--primary)}
+.ki label{cursor:pointer}
+.ki.off{opacity:.55}
+.ki select{max-width:110px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:.85rem;padding:0 6px}
+@media (max-width:520px){.ki{grid-template-columns:auto 44px minmax(0,1fr)}.ki select{grid-column:3;justify-self:start;max-width:none}}
+.ki-save{position:sticky;bottom:0;display:flex;flex-direction:column;gap:4px;padding:10px 0 4px;background:var(--surface)}
 .scan-hit{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:start}
 
 /* Progreso */

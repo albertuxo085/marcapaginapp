@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pruebas del importador de Kindle</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;max-width:900px}li.ok{color:#0a7a3a}li.ko{color:#b00020;font-weight:700}pre{background:#f4f4f4;padding:8px;overflow:auto}</style>
+</head><body>
+<h1>Pruebas del importador de Kindle</h1>
+<p>Lee el bloque <code>KINDLE</code> de <code>app.js</code> (entre <code>const KINDLE=</code> y <code>KINDLE-FIN</code>) y lo pasa por los archivos inventados de
+<code>pruebas/kindle/archivos/</code>. Sirve la carpeta del proyecto (por ejemplo <code>python -m http.server 5173</code>) y abre
+<code>http://localhost:5173/pruebas/kindle.html</code>. Esta carpeta no se publica.</p>
+<p id="sum">Ejecutando…</p><ul id="out"></ul><h2>Resultado</h2><pre id="dump"></pre>
+<script>
+const FILES=['Digital.Content.Ownership/Digital.Content.Ownership.Kindle.1.json','Digital.Content.Ownership/Digital.Content.Ownership.Kindle.2.json',
+  'Digital.Content.Ownership/Digital.Content.Ownership.App.3.json','Digital.Content.Ownership/Digital.Content.Ownership.lista.json',
+  'Digital-Ordering.1/Digital Items.csv','Kindle.Devices.ReadingSession/Kindle.Devices.ReadingSession.csv',
+  'Kindle.ReadingInsights/datasets/Kindle.UserUniqueTitlesCompleted/Kindle.UserUniqueTitlesCompleted.csv',
+  'Kindle.UnifiedLibraryIndex/CustomerAuthorNameRelationship/CustomerAuthorNameRelationship.csv',
+  'Kindle.Whispersync/whispersync.csv','Retail.OrderHistory.1/Retail.OrderHistory.1.csv','Kindle.Library/library-export.csv'];
+const NOW=Date.parse('2026-11-20T12:00:00Z');
+let pass=0,fail=0;
+const ok=(c,msg,extra)=>{const li=document.createElement('li');li.className=c?'ok':'ko';li.textContent=(c?'✔ ':'✘ ')+msg+(c||extra===undefined?'':' → '+JSON.stringify(extra));out.append(li);c?pass++:fail++};
+(async()=>{
+  const src=await (await fetch('../app.js',{cache:'no-store'})).text();
+  const a=src.indexOf('const KINDLE='),b=src.indexOf('/* KINDLE-FIN */');
+  if(a<0||b<0){sum.textContent='No encuentro el bloque KINDLE en app.js';return}
+  const KINDLE=new Function(src.slice(a,b)+';return KINDLE')();
+  // Funciones sueltas
+  const d=KINDLE.day;
+  ok(d('2018-02-03T17:23:46Z')==='2018-02-03','fecha ISO');
+  ok(d('Thu Apr 14 05:17:55 UTC 2016')==='2016-04-14','fecha estilo Java (whispersync)',d('Thu Apr 14 05:17:55 UTC 2016'));
+  ok(d('25/12/2025')==='2025-12-25','dd/mm/aaaa');
+  ok(d('12/25/2025')==='2025-12-25','mm/dd/aaaa cuando el día pasa de 12');
+  ok(d('1700000000000')==='2023-11-14','milisegundos',d('1700000000000'));
+  ok(d('N/A')===''&&d('')===''&&d('1900-01-01')==='','fechas vacías o imposibles');
+  const ct=KINDLE.cleanTitle('Noches de té y tormenta eBook : Lucía Ferrán: Tienda Kindle');
+  ok(ct.title==='Noches de té y tormenta'&&ct.author==='Lucía Ferrán','título «eBook : Autor: Tienda Kindle»',ct);
+  ok(KINDLE.cleanTitle('El faro (Spanish Edition)').title==='El faro','quita «(Spanish Edition)»');
+  ok(KINDLE.csv('a;b\n"x;y";2').at(-1)[0]==='x;y','CSV con punto y coma y comillas');
+  ok(KINDLE.csv('a\tb\nx\t"y ""z"""').at(-1)[1]==='y "z"','CSV con tabuladores');
+  // Todo junto
+  const files=await Promise.all(FILES.map(async p=>({path:p,text:await (await fetch('kindle/archivos/'+encodeURI(p),{cache:'no-store'})).text()})));
+  const res=KINDLE.parse(files,NOW),by=Object.fromEntries(res.books.map(x=>[x.asin,x]));
+  dump.textContent=JSON.stringify(res,null,1);
+  ok(res.books.length===8,'8 libros (sin app, canción, audiolibro, documento personal ni pedido de la tienda)',res.books.map(x=>x.asin));
+  ok(res.untitled===1,'1 ASIN sin título (solo en sesiones de lectura)',res.untitled);
+  ok(!['B0TESTAPP1','B0TESTMP31','B0TESTAUD1','B0TESTPDOC','B0TESTCAFE'].some(a=>by[a]),'descarta lo que no es libro y la carpeta Retail');
+  const e=(a,f)=>{const x=by[a]||{};for(const k in f)if(x[k]!==f[k])return [k,x[k]];return null};
+  const exp={
+    B0TEST0001:{title:'El faro de las gaviotas',author:'Marina Olvido',status:'read',dateRead:'2021-04-03',got:'2021-03-14'},
+    B0TEST0002:{title:'La biblioteca de medianoche en Marte: Una novela',status:'reading',last:'2026-11-12',got:'2024-07-02'},
+    B0TEST0003:{title:'Cuentos del molino viejo',author:'Tomás Ribera',status:'reading',last:'2026-11-03'},
+    B0TEST0004:{title:'Noches de té y tormenta',author:'Lucía Ferrán',status:'want'},
+    B0TEST0005:{title:'Un "invierno" largo, de verdad',status:'want',last:'2022-05-01'},
+    B0TEST0006:{title:'Diario de una jardinera distraída',author:'Elena Sauce',status:'read',dateRead:'2025-12-25'},
+    B0TEST0007:{title:'El cartógrafo de nubes',author:'Andrés Vela',status:'reading',pct:45},
+    B0TEST0008:{status:'read',pct:100,dateRead:'2024-06-20'},
+  };
+  for(const [a,f] of Object.entries(exp)){const bad=e(a,f);ok(!bad,`${a}: ${f.title||''} → ${f.status}`,bad)}
+  ok(res.books[0].status==='reading'&&res.books.at(-1).status==='want','orden: leyendo, leídos, quiero leer');
+  ok(KINDLE.parse([{path:'vacio.csv',text:'Nombre,Precio\nx,1'}]).books.length===0,'un CSV sin ASIN no trae nada');
+  ok(KINDLE.parse([{path:'roto.json',text:'{no es json'}]).books.length===0,'un JSON roto no rompe nada');
+  sum.textContent=`${pass} correctas, ${fail} fallidas`;sum.style.color=fail?'#b00020':'#0a7a3a';
+  document.title=(fail?'FALLAN ':'OK ')+document.title;
+})();
+</script>
+</body></html>

@@ -1,0 +1,6 @@
+start_timestamp,end_timestamp,ASIN,purchased_marketplace,preferred_marketplace,device_family,device_serial_number,device_software_version,content_type,total_reading_millis,number_of_page_flips
+2026-10-30T21:00:00Z,2026-10-30T21:40:00Z,B0TEST0002,www.amazon.es,www.amazon.es,Kindle E-reader,G000XXXXXXXXXXXX,1234567,E-Book,2400000,60
+2026-11-12T22:10:00Z,2026-11-12T22:55:00Z,B0TEST0002,www.amazon.es,www.amazon.es,,,,E-Book,2700000,71
+2022-05-01T20:00:00Z,2022-05-01T20:30:00Z,B0TEST0005,www.amazon.es,www.amazon.es,Kindle E-reader,G000XXXXXXXXXXXX,1234567,E-Book,1800000,40
+2026-11-01T10:00:00Z,2026-11-01T10:20:00Z,B0TESTNOTI,www.amazon.es,www.amazon.es,Kindle E-reader,G000XXXXXXXXXXXX,1234567,E-Book,1200000,20
+2026-11-02T10:00:00Z,2026-11-02T10:20:00Z,B0TESTPDOC,www.amazon.es,www.amazon.es,Kindle E-reader,G000XXXXXXXXXXXX,1234567,PDOC,1200000,20

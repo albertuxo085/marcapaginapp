@@ -56,7 +56,7 @@ Los libros se fusionan entre dispositivos por libro (`t` = última modificación
 
 `renderAll`, `go(vista)`, `renderSheet` (fichas/modales por `openId`), `sheetBook`, `setStatus`, `setProgress`,
 `renderFriends`, `renderMessages`, `sheetChat`, `openBook` (lector EPUB), `noticesHTML` / `pushOn` (avisos),
-`sheetAdmin` / `adminCall`, `importGoodreads`, `findCover` (portadas: Open Library → Google Books → Apple Books).
+`sheetAdmin` / `adminCall`, `importGoodreads`, `sheetKindle` / `KINDLE.parse`, `findCover` (portadas: Open Library → Google Books → Apple Books).
 
 ## Probar en local
 
@@ -93,6 +93,23 @@ lee `mylibrary/bookshelves` y sus libros. ID de cliente público en `config.js` 
 - Google devuelve `volumeCount: 0` aunque haya libros: se leen las páginas hasta que no llegan más. Las estanterías
   «Leyendo/Leídos/Para leer» suelen llegar vacías, así que casi todo entra como «Quiero leer».
 - Los archivos de los libros comprados no se pueden traer (DRM).
+
+## Importar de Amazon Kindle
+
+Amazon no tiene API: el lector pide «Solicitar tus datos» (categoría Kindle) y sube aquí el ZIP que le manda Amazon
+(o los CSV/JSON de dentro). Todo en el navegador, sin enviar el archivo a ningún sitio; JSZip se carga desde la misma URL que el lector EPUB.
+- `KINDLE` (bloque entre `const KINDLE=` y `KINDLE-FIN` en `app.js`, sin DOM): reconoce columnas por su nombre, no por rutas fijas,
+  porque Amazon cambia carpetas y columnas según región y época. Cruza por ASIN títulos (Digital.Content.Ownership, Digital Items.csv),
+  autores (UnifiedLibraryIndex), terminados (ReadingInsights …Completed…), sesiones (Kindle.Devices.ReadingSession) y whispersync.
+  Descarta apps, música, Audible, documentos personales y la carpeta `Retail` (pedidos de la tienda física).
+  Estado: terminado o ≥ 97 % → leído; leído en los últimos 120 días → leyendo; el resto → quiero leer. El lector lo revisa antes de guardar.
+- UI: `sheetKindle` (pasos intro / leyendo / revisar), `kindleRead`, `kindleEnrich` (Google Books → Open Library, 1 por segundo),
+  `kindleDup` (mismo `asin` o mismo título + apellido), `kindleSave`. Los libros guardan `asin` y `format: 'ebook'`.
+- **Pruebas:** `pruebas/kindle.html` (sirve la carpeta y ábrela) con archivos inventados en `pruebas/kindle/`
+  (variantes: JSON por libro y en lista, CSV con coma, punto y coma y tabulador, BOM, cabecera tras una línea de título, ZIP anidado).
+  `pruebas/` no se publica (no está en la lista de `publicar.yml`).
+- **Sin verificar con un archivo real de Amazon**: los nombres salen de fuentes públicas. Si un tester lo prueba y no salen libros,
+  pedirle la lista de carpetas del ZIP y las cabeceras (sin datos) y añadir los nombres a `COL` en el bloque `KINDLE`.
 
 ## App nativa de Android (carpeta `android/`)
 

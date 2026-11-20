@@ -1,0 +1,5 @@
+﻿ASIN,Title,OrderId,DigitalOrderItemId,Marketplace,OrderDate,ProductName,ContentType
+B0TEST0001,"El faro de las gaviotas",D01-0000001,1,amazon.es,2021-03-14T10:22:01Z,"El faro de las gaviotas",Digital_Ebook_Purchase
+B0TEST0004,"Noches de té y tormenta eBook : Lucía Ferrán: Tienda Kindle",D01-0000002,2,amazon.es,2023-02-28T19:01:00Z,"Noches de té y tormenta eBook : Lucía Ferrán: Tienda Kindle",Digital_Ebook_Purchase
+B0TESTMP31,"Canción del verano",D01-0000003,3,amazon.es,2022-08-01T12:00:00Z,"Canción del verano",Digital_Music_Purchase
+B0TEST0005,"Un ""invierno"" largo, de verdad",D01-0000004,4,amazon.es,2020-12-01T09:00:00Z,"Un ""invierno"" largo, de verdad",Digital_Ebook_Purchase

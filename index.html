@@ -85,11 +85,12 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
     <p class="wordmark" aria-label="Marcapaginapp"><i></i><span aria-hidden="true">Marcapagin<em>app</em></span></p>
     <div class="stack-8">
       <h1>Monta tu <em>biblioteca</em>.</h1>
-      <p class="lead">Tráete lo que ya tienes en Goodreads o Google Play Libros, o empieza de cero.</p>
+      <p class="lead">Tráete lo que ya tienes en Goodreads, Google Play Libros o Kindle, o empieza de cero.</p>
     </div>
     <button class="btn" data-gplay id="gplay-start" hidden>Traer mi biblioteca de Google Play Libros</button>
     <label class="btn" for="csv">Traer mi biblioteca de Goodreads</label>
     <p class="muted small">Necesitas el archivo .csv que te da Goodreads. <button class="btn link inline" data-help="goodreads">¿Cómo lo consigo? Te lo explico paso a paso</button></p>
+    <button class="btn ghost" data-kindle>Traer mi biblioteca de Amazon Kindle</button>
     <p class="err" id="imp-err" hidden></p>
     <button class="btn ghost" data-start="empty">Empezar con la biblioteca vacía</button>
     <button class="btn link" data-start="sample">Probar con libros de ejemplo</button>
@@ -97,6 +98,7 @@ try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')
   </div>
 </div>
 <input type="file" id="csv" accept=".csv,text/csv" class="sr">
+<input type="file" id="kindle-file" accept=".zip,.csv,.json,application/zip,text/csv,application/json" multiple class="sr">
 <!-- Pedir JPG/PNG/WebP hace que el iPhone convierta sus fotos HEIC a JPG al elegirlas -->
 <input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp" class="sr">
 <input type="file" id="ebook-file" accept=".epub,.pdf,application/epub+zip,application/pdf" class="sr">
