@@ -94,6 +94,20 @@ lee `mylibrary/bookshelves` y sus libros. ID de cliente público en `config.js` 
   «Leyendo/Leídos/Para leer» suelen llegar vacías, así que casi todo entra como «Quiero leer».
 - Los archivos de los libros comprados no se pueden traer (DRM).
 
+## Un libro, un registro (sin duplicados)
+
+**Requisito del dueño:** el mismo libro que llega por varios caminos (Goodreads, Google Play Libros, Kindle, búsqueda, escáner,
+un amigo) no se duplica nunca. Todo pasa por el bloque `LIBROS` de `app.js` (entre `const LIBROS=` y `LIBROS-FIN`, sin DOM):
+- `LIBROS.same/find/index`: mismo libro si comparten ISBN (10 y 13 convertidos), ASIN (si es un ISBN-10 también cuenta como ISBN),
+  `gbid` u `olid`; si no, mismo `tkey(título)` (sin tildes, subtítulo, serie, «(Spanish Edition)», «Edición Kindle», artículo inicial)
+  y algún apellido en común (vale «Apellido, Nombre»; si un lado no tiene autor basta el título). Así se juntan papel y Kindle.
+- `LIBROS.merge`: completa lo que falta, junta el formato (papel + electrónico = `both`) y se queda el estado más avanzado
+  (quiero leer < leyendo < no terminado < leído) y la fecha de fin. Nunca retrocede.
+- `LIBROS.mergeAll`: lo usan todos los importadores vía `importBooks(src, books)`; si algo se junta, `sheetImpPrev` lo enseña antes de guardar
+  (Kindle lo enseña en su propia revisión). `addWant`, la búsqueda, el escáner y «+ Quiero leer» usan `ownBook`/`haveBook`.
+- Duplicados antiguos: en la cuenta sale «Juntar libros repetidos (N)» (`sheetDupes`/`joinDupes`) solo si hay; el lector lo revisa
+  y confirma. Los que sobran se quitan como un borrado normal (`removed`). **No borrar duplicados de los testers desde Supabase.**
+
 ## Importar de Amazon Kindle
 
 Amazon no tiene API: el lector pide «Solicitar tus datos» (categoría Kindle) y sube aquí el ZIP que le manda Amazon
@@ -104,7 +118,7 @@ Amazon no tiene API: el lector pide «Solicitar tus datos» (categoría Kindle) 
   Descarta apps, música, Audible, documentos personales y la carpeta `Retail` (pedidos de la tienda física).
   Estado: terminado o ≥ 97 % → leído; leído en los últimos 120 días → leyendo; el resto → quiero leer. El lector lo revisa antes de guardar.
 - UI: `sheetKindle` (pasos intro / leyendo / revisar), `kindleRead`, `kindleEnrich` (Google Books → Open Library, 1 por segundo),
-  `kindleDup` (mismo `asin` o mismo título + apellido), `kindleSave`. Los libros guardan `asin` y `format: 'ebook'`.
+  `kindleSave` (duplicados con `LIBROS`, ver arriba). Los libros guardan `asin` y `format: 'ebook'`.
 - **Pruebas:** `pruebas/kindle.html` (sirve la carpeta y ábrela) con archivos inventados en `pruebas/kindle/`
   (variantes: JSON por libro y en lista, CSV con coma, punto y coma y tabulador, BOM, cabecera tras una línea de título, ZIP anidado).
   `pruebas/` no se publica (no está en la lista de `publicar.yml`).

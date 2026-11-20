@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pruebas del importador de Kindle</title>
+<title>Pruebas de importación</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;max-width:900px}li.ok{color:#0a7a3a}li.ko{color:#b00020;font-weight:700}pre{background:#f4f4f4;padding:8px;overflow:auto}</style>
 </head><body>
-<h1>Pruebas del importador de Kindle</h1>
+<h1>Pruebas de importación: Kindle y libros sin duplicar</h1>
 <p>Lee el bloque <code>KINDLE</code> de <code>app.js</code> (entre <code>const KINDLE=</code> y <code>KINDLE-FIN</code>) y lo pasa por los archivos inventados de
 <code>pruebas/kindle/archivos/</code>. Sirve la carpeta del proyecto (por ejemplo <code>python -m http.server 5173</code>) y abre
 <code>http://localhost:5173/pruebas/kindle.html</code>. Esta carpeta no se publica.</p>
@@ -58,6 +58,44 @@ const ok=(c,msg,extra)=>{const li=document.createElement('li');li.className=c?'o
   ok(res.books[0].status==='reading'&&res.books.at(-1).status==='want','orden: leyendo, leídos, quiero leer');
   ok(KINDLE.parse([{path:'vacio.csv',text:'Nombre,Precio\nx,1'}]).books.length===0,'un CSV sin ASIN no trae nada');
   ok(KINDLE.parse([{path:'roto.json',text:'{no es json'}]).books.length===0,'un JSON roto no rompe nada');
+  /* ---------- Un libro, un registro (bloque LIBROS de app.js) ---------- */
+  const la=src.indexOf('const LIBROS='),lb=src.indexOf('/* LIBROS-FIN */');
+  if(la<0||lb<0){ok(false,'No encuentro el bloque LIBROS en app.js')}else{
+  const L=new Function(src.slice(la,lb)+';return LIBROS')();
+  ok(L.isbn13('0-306-40615-2')==='9780306406157','ISBN-10 → ISBN-13',L.isbn13('0306406152'));
+  ok(L.isbn13('978-0-306-40615-7')==='9780306406157'&&L.isbn13('B0TEST0001')==='','ISBN-13 se queda igual; un ASIN no es ISBN');
+  const t=L.tkey('El nombre del viento (Crónica del asesino de reyes, #1)');
+  ok(t==='nombre del viento'&&t===L.tkey('El Nombre del Viento: Crónica del asesino de reyes 1')&&t===L.tkey('El nombre del viento (Spanish Edition)')&&t===L.tkey('El nombre del viento Edición Kindle'),
+    'títulos comparables (subtítulo, serie, «Spanish Edition», «Edición Kindle», mayúsculas, tildes)',t);
+  ok(L.same({title:'Cien años de soledad',author:'García Márquez, Gabriel'},{title:'Cien Años De Soledad',author:'Gabriel García Márquez'}),'autor «Apellido, Nombre» = «Nombre Apellido»');
+  ok(!L.same({title:'Nada',author:'Carmen Laforet'},{title:'Nada',author:'Janne Teller'}),'mismo título y distinto autor: libros distintos');
+  ok(!L.same({title:'Harry Potter 1',author:'J. K. Rowling'},{title:'Harry Potter 2',author:'J. K. Rowling'}),'distinto número de tomo: libros distintos');
+  ok(L.same({title:'Nombre del viento',author:'X',isbn:'8401352797'},{title:'El nombre del viento: edición especial',author:'Y',isbn:'9788401352799'}),'mismo ISBN en forma 10 y 13: mismo libro');
+  ok(L.same({title:'Nada',asin:'8423342247'},{title:'Otra cosa',isbn:'9788423342242'}),'ASIN que es un ISBN-10 = ese ISBN');
+  // El mismo libro desde Goodreads (papel, leído), Google Play Libros (electrónico, quiero leer) y Kindle (leyendo, sin autor)
+  let id=0;const mk=(o)=>({id:'t'+(++id),page:0,rating:0,dateRead:'',cover:'',pages:0,t:1,...o});
+  const gr=mk({title:'El nombre del viento (Crónica del asesino de reyes, #1)',author:'Patrick Rothfuss',isbn:'9788401352836',status:'read',dateRead:'2020-05-01',rating:5,format:'paper',pages:880,page:880,review:'Me encantó'});
+  const gp=mk({title:'El nombre del viento',author:'Rothfuss, Patrick',isbn:'9788401337208',gbid:'GBtest1',status:'want',format:'ebook',cover:'https://ejemplo/portada.jpg'});
+  const kd=mk({title:'El nombre del viento (Crónica del asesino de reyes 1) (Spanish Edition)',author:'Autor desconocido',asin:'B0TEST9002',status:'reading',format:'ebook',page:120});
+  const otro=mk({title:'Nada',author:'Carmen Laforet',status:'want'});
+  let lib=[];
+  for(const batch of [[gr,otro],[gp],[kd]])lib=L.mergeAll(lib,batch.map(b=>({...b}))).books;
+  const nv=lib.filter(b=>L.tkey(b.title)==='nombre del viento');
+  ok(lib.length===2&&nv.length===1,'Goodreads + Play Libros + Kindle por separado → 1 registro',lib.map(b=>b.title));
+  const v=nv[0]||{};
+  ok(v.status==='read'&&v.dateRead==='2020-05-01'&&v.rating===5&&v.review==='Me encantó','se queda el estado más avanzado, la fecha de fin, la nota y la opinión',v);
+  ok(v.format==='both'&&v.asin==='B0TEST9002'&&v.gbid==='GBtest1'&&v.cover==='https://ejemplo/portada.jpg'&&v.author==='Patrick Rothfuss','se completan formato (papel + electrónico), ASIN, id de Google, portada y autor',v);
+  const once=L.mergeAll([],[{...gr},{...gp},{...kd}]);
+  ok(once.books.length===1&&once.added===1,'los tres en una sola importación → 1 registro',once.books.map(b=>b.title));
+  const again=L.mergeAll(lib,[{...kd,id:'nuevo'}]);
+  ok(again.books.length===2&&again.added===0&&again.joined.length===1,'volver a importar no añade nada y avisa de que se junta',again);
+  ok(lib.find(b=>b.title==='Nada').status==='want'&&gr.status==='read'&&gp.status==='want','mergeAll no toca los libros originales');
+  const prog=L.mergeAll([mk({title:'Nada',author:'Carmen Laforet',status:'read',dateRead:'2019-01-01'})],[mk({title:'Nada',author:'Laforet',status:'want'})]).books[0];
+  ok(prog.status==='read'&&prog.dateRead==='2019-01-01','una importación nunca retrocede un libro ya leído');
+  const g=L.dupGroups([gr,gp,kd,otro,mk({title:'Nada (Destino)',author:'Laforet, Carmen'})]);
+  ok(g.length===2&&g.some(x=>x.length===3)&&g.some(x=>x.length===2),'detecta los repetidos que ya hay en una biblioteca',g.map(x=>x.map(b=>b.title)));
+  ok(L.keeper([gp,kd,gr])===gr&&L.keeper([gp,{...kd,file:'epub'}]).file==='epub','se queda el que tiene archivo o el más avanzado');
+  }
   sum.textContent=`${pass} correctas, ${fail} fallidas`;sum.style.color=fail?'#b00020':'#0a7a3a';
   document.title=(fail?'FALLAN ':'OK ')+document.title;
 })();

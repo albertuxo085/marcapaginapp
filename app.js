@@ -57,6 +57,96 @@ function ago(t){const ts=typeof t==='string'?Date.parse(t):t,s=(ts-Date.now())/1
 const hash=t=>{let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))>>>0;return h};
 const newId=()=>'b'+Math.random().toString(36).slice(2,10);
 function mk(title,author,pages,status,extra={}){return {id:newId(),title,author,pages:pages||0,status,page:0,rating:0,dateRead:'',cover:'',t:Date.now(),...extra}}
+/* ---------- Un libro, un registro ----------
+   El mismo libro puede llegar por varios caminos (Goodreads, Google Play Libros, Kindle, búsqueda, escáner, un amigo)
+   y en ediciones distintas (papel y Kindle tienen ISBN/ASIN diferentes). Todos los caminos usan estas funciones
+   para no duplicarlo: si ya está, se junta con el que hay (se completa lo que falta y se queda el estado más avanzado).
+   Mismo libro = algún identificador en común (ISBN-10/13 convertidos entre sí, ASIN, id de Google Books u Open Library)
+   o, si no, el mismo título comparable (sin tildes, mayúsculas, subtítulo, serie ni «(Spanish Edition)») y algún
+   apellido del autor en común (da igual «Rothfuss, Patrick» o «Patrick Rothfuss»; si un lado no trae autor, basta el título).
+   LIBROS-INICIO (este bloque no usa la página: lo prueba pruebas/kindle.html) */
+const LIBROS=(()=>{
+  const plain=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  // ISBN-10 → ISBN-13 (978…), para que las dos formas del mismo ISBN coincidan
+  function isbn13(v){
+    const s=String(v??'').toUpperCase().replace(/[^0-9X]/g,'');
+    if(/^97[89]\d{10}$/.test(s))return s;
+    if(!/^\d{9}[\dX]$/.test(s))return '';
+    const b='978'+s.slice(0,9);let sum=0;for(let i=0;i<12;i++)sum+=(+b[i])*(i%2?3:1);
+    return b+((10-sum%10)%10);
+  }
+  // Título comparable: sin subtítulo, sin lo que va entre paréntesis o corchetes (serie, edición), sin artículo inicial
+  function tkey(t){
+    let s=plain(t).replace(/\[[^\]]*\]|\([^)]*\)/g,' ').split(/:|\s[-–—]\s|\s\/\s/)[0];
+    s=s.replace(/\b(edicion kindle|kindle edition|ebook kindle|e-?book|spanish edition|edicion espanola|edicion en espanol)\b/g,' ')
+      .replace(/#\s*\d+/g,' ').replace(/[^a-z0-9ñ]+/g,' ').trim();
+    const w=s.split(' ');if(w.length>1&&/^(el|la|los|las|lo|un|una|the|a|an|le|les|il|l)$/.test(w[0]))w.shift();
+    return w.join(' ');
+  }
+  const NOT_NAME=new Set(['autor','autora','autores','desconocido','unknown','author','authors','varios','vvaa','del','las','los','von','van','der','den','and','con','por','the','editor','editora','translator','traductor','traductora','illustrator','ilustrador','ilustradora','edition','edicion']);
+  const atoks=a=>new Set(plain(a).split(/[^a-z]+/).filter(w=>w.length>2&&!NOT_NAME.has(w)));
+  function ids(b){
+    const out=[],i=isbn13(b.isbn||((String(b.cover||'').match(/\/isbn\/([0-9X]+)-/i)||[])[1]));if(i)out.push('i:'+i);
+    const asin=String(b.asin||'').toUpperCase();if(asin){out.push('a:'+asin);const ai=isbn13(asin);if(ai)out.push('i:'+ai)}
+    if(b.gbid)out.push('g:'+b.gbid);if(b.olid)out.push('o:'+b.olid);
+    return out;
+  }
+  const cache=new WeakMap();
+  const keys=b=>{let k=cache.get(b);if(!k||k.src!==b.title+'|'+b.author+'|'+b.isbn+'|'+b.asin){
+    k={src:b.title+'|'+b.author+'|'+b.isbn+'|'+b.asin,t:tkey(b.title),a:atoks(b.author),ids:ids(b)};cache.set(b,k)}return k};
+  const authorsOk=(x,y)=>!x.size||!y.size||[...x].some(w=>y.has(w));
+  function same(a,b){
+    if(a===b)return true;const x=keys(a),y=keys(b);
+    if(x.ids.some(k=>y.ids.includes(k)))return true;
+    return !!x.t&&x.t===y.t&&authorsOk(x.a,y.a);
+  }
+  // Índice para buscar rápido en bibliotecas grandes
+  function index(list){
+    const byId=new Map(),byT=new Map();
+    const add=b=>{const k=keys(b);k.ids.forEach(i=>byId.has(i)||byId.set(i,b));if(k.t){const l=byT.get(k.t)||[];l.push(b);byT.set(k.t,l)}};
+    const find=b=>{const k=keys(b);for(const i of k.ids)if(byId.has(i))return byId.get(i);
+      return (byT.get(k.t)||[]).find(o=>o!==b&&authorsOk(keys(o).a,k.a))||null};
+    list.forEach(add);return {add,find};
+  }
+  const find=(b,list)=>list.find(o=>same(o,b))||null;
+  const RANK={want:0,reading:1,dnf:2,read:3};
+  const fmt=(a,b)=>!a?b||'':!b||a===b?a:'both';
+  // Junta «inc» dentro de «o» (que se modifica): se completa lo que falta y se queda el estado más avanzado
+  function merge(o,inc){
+    const fill=k=>{if(!o[k]&&inc[k])o[k]=inc[k]};
+    if((!o.author||o.author==='Autor desconocido')&&inc.author&&inc.author!=='Autor desconocido')o.author=inc.author;
+    ['pages','isbn','asin','gbid','olid','review','reviewDate','rating'].forEach(fill);
+    if(!o.cover&&inc.cover)o.cover=inc.cover;
+    o.format=fmt(o.format,inc.format);
+    if((RANK[inc.status]??0)>(RANK[o.status]??0)){o.status=inc.status;if(inc.status!=='dnf')o.dateDnf='';if(inc.dateDnf)o.dateDnf=inc.dateDnf}
+    if(o.status==='read'&&!o.dateRead&&inc.dateRead)o.dateRead=inc.dateRead;
+    o.page=Math.max(+o.page||0,+inc.page||0,o.status==='read'?+o.pages||0:0);
+    o.t=Date.now();return o;
+  }
+  // Añade «incoming» a «old» sin duplicar (ni contra la biblioteca ni dentro de lo que llega). No toca «old»:
+  // trabaja sobre copias, así se puede enseñar antes de guardar. «joined» = [libro resultante, libro que llegaba]
+  function mergeAll(old,incoming){
+    const books=old.map(b=>({...b})),idx=index(books),joined=[];let added=0;
+    for(const inc of incoming){
+      const m=idx.find(inc);
+      if(m){const wasNew=!old.some(b=>b.id===m.id);merge(m,inc);if(!wasNew)joined.push([m,inc]);idx.add(m)}
+      else{const b={...inc};books.push(b);idx.add(b);added++}
+    }
+    return {books,added,joined};
+  }
+  // Grupos de libros repetidos que ya hay en una biblioteca (para juntarlos a mano, revisándolo antes)
+  function dupGroups(list){
+    const groups=[],where=new Map(),idx=index([]);
+    for(const b of list){const m=idx.find(b);
+      if(m){let g=where.get(m);if(!g){g=[m];groups.push(g);where.set(m,g)}g.push(b);where.set(b,g)}
+      idx.add(b)}
+    return groups;
+  }
+  // Cuál se queda de un grupo: el que tiene archivo subido; si no, el más avanzado; si empatan, el que tiene opinión o nota
+  function keeper(g){return [...g].sort((x,y)=>(!!y.file-!!x.file)||((RANK[y.status]??0)-(RANK[x.status]??0))||(!!y.review-!!x.review)||((y.rating||0)-(x.rating||0)))[0]}
+  return {isbn13,tkey,same,find,merge,mergeAll,dupGroups,keeper,index};
+})();
+/* LIBROS-FIN */
 
 function seed(){
   const books=[];
@@ -105,7 +195,9 @@ function progText(b){
 const PROG={page:'Página',pct:'Porcentaje',chapter:'Capítulo'};
 const quickStep=b=>b.progMode==='pct'?['+5 %',5]:b.progMode==='chapter'?['+1 capítulo',1]:['+10 páginas',10];
 const readIn=(bs,y=YEAR)=>(bs||[]).filter(b=>b.status==='read'&&String(b.dateRead).startsWith(String(y)));
-const haveBook=t=>!!S&&S.books.some(b=>norm(b.title)===norm(t));
+// ¿Ya está en la biblioteca? Acepta un libro ({title, author, isbn…}) o solo un título. Devuelve el libro o null.
+const ownBook=x=>S?LIBROS.find(typeof x==='string'?{title:x}:x,S.books):null;
+const haveBook=x=>!!ownBook(x);
 const nameOf=id=>me&&id===me.id?'Tú':(names[id]||'Alguien');
 function avatar(id,cls='av'){const n=(names[id]||'?').trim(),c=AVATAR_COLORS[hash(id)%AVATAR_COLORS.length];
   if(avatars[id])return `<img class="${cls}" src="${esc(avatars[id])}" alt="" loading="lazy" style="--avc:${c}">`;
@@ -270,20 +362,19 @@ function renderSearch(){
   const match=b=>norm(b.title).includes(q)||norm(b.author).includes(q);
   const row=(b,action,extra)=>`<li class="res"><div>${cover(b)}</div><div class="res-body"><b>${esc(b.title)}</b><span>${esc([b.author,b.pages?b.pages+' pág.':'',extra].filter(Boolean).join(' · '))}</span></div>${action}</li>`;
   const sec=(t,items)=>`<section><h2>${t}</h2><ul class="res-list">${items}</ul></section>`;
-  const known=new Set(S.books.map(b=>norm(b.title)));
   const out=[];
   if(q){const mine=S.books.filter(match);if(mine.length)out.push(sec('En tu biblioteca',mine.map(b=>row(b,`<button class="status-chip" data-open="${b.id}">${LABEL[b.status]}</button>`)).join('')))}
   const fr=[];
-  Object.entries(libs).forEach(([id,L])=>{if(me&&id===me.id)return;(L.books||[]).forEach(b=>{const k=norm(b.title);
-    if(!known.has(k)&&(!q||match(b))&&!fr.some(x=>norm(x.title)===k))fr.push({...b,from:id})})});
+  Object.entries(libs).forEach(([id,L])=>{if(me&&id===me.id)return;(L.books||[]).forEach(b=>{
+    if(!haveBook(b)&&(!q||match(b))&&!fr.some(x=>LIBROS.same(x,b)))fr.push({...b,from:id})})});
   if(fr.length)out.push(sec(q?'En las bibliotecas de tus amigos':'Ideas de tus amigos',fr.slice(0,q?20:6).map(b=>row(b,`<button class="btn" data-copy="${esc(b.from)}|${esc(b.id)}">Añadir</button>`,'lo tiene '+nameOf(b.from))).join('')));
   if(!q){
-    const cat=CATALOG.map(([t,a,p],i)=>({ci:i,title:t,author:a,pages:p})).filter(c=>!known.has(norm(c.title))).slice(0,6);
+    const cat=CATALOG.map(([t,a,p],i)=>({ci:i,title:t,author:a,pages:p})).filter(c=>!haveBook(c)).slice(0,6);
     if(cat.length)out.push(sec('Para tu próxima lectura',cat.map(b=>row(b,`<button class="btn" data-add="${b.ci}">Añadir</button>`)).join('')));
   }else if(raw.length<3){out.push(sec('En internet','<li class="empty">Escribe al menos 3 letras para buscar.</li>'))}
   else if(olState==='loading'||olState==='idle'){out.push(sec('En internet','<li class="empty">Buscando…</li>'))}
   else if(olState==='error'){out.push(sec('En internet','<li class="empty">No he podido buscar. Comprueba tu conexión y vuelve a intentarlo.</li>'))}
-  else{const ol=olResults.map((b,i)=>({...b,i})).filter(b=>!known.has(norm(b.title)));
+  else{const ol=olResults.map((b,i)=>({...b,i})).filter(b=>!haveBook(b));
     out.push(sec('En internet',ol.length?ol.map(b=>row(b,`<button class="btn" data-ol="${b.i}">Añadir</button>`,b.year?String(b.year):'')).join(''):`<li class="empty">No hay resultados para «${esc(raw)}». Prueba con el autor o el ISBN.</li>`))}
   $('#results').innerHTML=out.join('');
 }
@@ -327,7 +418,7 @@ function feedCard(ev){
       <p class="muted small">${ago(ev.created_at)}${book?' · '+esc(ev.author):''}</p>
       <div class="f-act"><button class="like${liked?' on':''}" data-like="${ev.id}" aria-pressed="${!!liked}" aria-label="Me gusta">♥ <span class="num">${ev.likes.length||''}</span></button>
         <button data-cmt="${ev.id}">Comentar${cs.length?` · ${cs.length}`:''}</button>
-        ${book&&me&&ev.user_id!==me.id&&!haveBook(ev.title)?`<button data-want-ev="${ev.id}">+ Quiero leerlo</button>`:''}</div>
+        ${book&&me&&ev.user_id!==me.id&&!haveBook({title:ev.title,author:ev.author})?`<button data-want-ev="${ev.id}">+ Quiero leerlo</button>`:''}</div>
       ${cs.length?`<ul class="cmts">${cs.map(c=>`<li><b>${esc(nameOf(c.user_id))}</b> ${esc(c.text)}</li>`).join('')}</ul>`:''}
       ${openCmt===ev.id?`<form class="cform" data-cform="${ev.id}"><label for="cmt-${ev.id}" class="sr">Comentario</label><input id="cmt-${ev.id}" maxlength="280" placeholder="Escribe un comentario" autocomplete="off" enterkeyhint="send"><button class="btn">Enviar</button></form>`:''}
     </div>${book?`<div>${cover(book)}</div>`:'<div></div>'}</article>`;
@@ -803,7 +894,7 @@ function sheetPerson(id){
   const L=libs[id]||{books:[]},bs=L.books||[];
   const row=b=>`<li class="res"><div>${cover(b)}</div><div class="res-body"><b>${esc(b.title)}</b><span>${esc(b.author)}${b.status==='reading'?' · '+pct(b)+' %':b.rating?' · '+'★'.repeat(b.rating):''}</span>
     ${b.review?`<span class="rv-snip">«${esc(b.review)}»</span>`:''}</div>
-    ${haveBook(b.title)?'<span class="status-chip">En tu biblioteca</span>':me&&id===me.id?'':`<button class="btn ghost" data-copy="${esc(id)}|${esc(b.id)}">+ Quiero leer</button>`}</li>`;
+    ${haveBook(b)?'<span class="status-chip">En tu biblioteca</span>':me&&id===me.id?'':`<button class="btn ghost" data-copy="${esc(id)}|${esc(b.id)}">+ Quiero leer</button>`}</li>`;
   const block=(t,list)=>list.length?`<section><h3>${t}</h3><ul class="res-list">${list.slice(0,40).map(row).join('')}</ul></section>`:'';
   const ry=readIn(bs).sort((a,b)=>String(b.dateRead).localeCompare(String(a.dateRead)));
   const f=me&&id!==me.id&&relation(id);
@@ -832,7 +923,8 @@ function sheetAccount(){
   const imp=`${GOOGLE_CLIENT_ID?'<button class="btn ghost wide" data-gplay>Traer mi biblioteca de Google Play Libros</button>':''}
     <label class="btn ghost wide" for="csv">Traer mi biblioteca de Goodreads</label>
     <button class="btn ghost wide" data-kindle>Traer mi biblioteca de Amazon Kindle</button>
-    <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>`;
+    <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos, sin duplicar ninguno aunque venga de varios sitios; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>
+    ${S&&!S.sample&&LIBROS.dupGroups(S.books).length?`<button class="btn ghost wide" data-dupes>Juntar libros repetidos (${LIBROS.dupGroups(S.books).length})</button>`:''}`;
   const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}
     <a class="btn link" href="conoce.html" target="_blank" rel="noopener">Conoce Marcapaginapp: cómo funciona</a>
     <a class="btn link" href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>`;
@@ -946,6 +1038,8 @@ function renderSheet(){
   else if(openId==='admin')html=sheetAdmin();
   else if(openId==='gplay')html=sheetGplay();
   else if(openId==='kindle')html=sheetKindle();
+  else if(openId==='impprev')html=sheetImpPrev();
+  else if(openId==='dupes')html=sheetDupes();
   else{const b=S&&S.books.find(x=>x.id===openId);if(b)html=sheetBook(b)}
   if(!html){openId=null;w.hidden=true;return}
   // Los avisos en tiempo real repintan la ficha: se conserva lo que el lector esté escribiendo
@@ -1007,7 +1101,10 @@ function setStatus(b,s){
 }
 // Al añadir un libro se abre su ficha para elegir formato (papel o electrónico) y lista
 function addWant(src){
-  if(!S||haveBook(src.title))return;
+  if(!S)return;
+  // Si ya lo tiene (otra edición, otro título con subtítulo…), no se duplica: se completa lo que falte y se abre su ficha
+  const own=ownBook(src);
+  if(own){LIBROS.merge(own,{...src,status:'want',page:0,rating:0,review:''});toast(`«${own.title}» ya está en tu biblioteca`);openId=own.id;armed=null;return commit()}
   const b=mk(src.title,src.author,src.pages,'want',{cover:src.cover||'',format:src.format||'',isbn:src.isbn||''});S.books.push(b);bookEv('want',b);
   toast(`«${src.title}» añadido a Quiero leer`);openId=b.id;armed=null;commit();
 }
@@ -1081,7 +1178,10 @@ document.addEventListener('click',e=>{
     openId='gplay';armed=null;return renderSheet()}
   if('gplaygo' in d){openId=null;renderSheet();return importPlayBooks()}
   if('kindle' in d){if(kImp.step!=='busy')kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId='kindle';armed=null;return renderSheet()}
-  if(d.kall!==undefined){kImp.items.forEach(x=>{x.on=d.kall==='1'&&!x.dup});return renderSheet()}
+  if(d.kall!==undefined){kImp.items.forEach(x=>{x.on=d.kall==='1'});return renderSheet()}
+  if('dupes' in d){openId='dupes';armed=null;return renderSheet()}
+  if('dupesgo' in d)return joinDupes();
+  if('impgo' in d){if(impPrev){const p=impPrev;saveImport(p.src,p.res,p.count)}return}
   if('kgo' in d)return kindleSave();
   if('kcancel' in d){kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId=null;return renderSheet()}
   if('updreload' in d)return location.reload();
@@ -1282,17 +1382,33 @@ function importGoodreads(text){
       dateRead:st==='read'&&/^\d{4}-\d{2}-\d{2}$/.test(dr)?dr:'',
       cover:isbn?`https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`:''})});
 }
-// Si ya hay biblioteca, la importación la actualiza en vez de sustituirla:
-// conserva portadas, progreso y formato elegidos aquí, y añade los libros nuevos.
-function mergeImport(old,books){
-  const used=new Set(),keys=old.map(b=>norm(b.title));let added=0;
-  const merged=books.map(n=>{const k=norm(n.title),o=old.find((b,i)=>keys[i]===k&&!used.has(b));if(!o){added++;return n}
-    used.add(o);
-    // Lo que el lector ya cambió aquí manda; de Goodreads solo se toma lo que aquí falta
-    const fromGr=o.status==='want'&&n.status!=='want';
-    return {...o,status:fromGr?n.status:o.status,page:fromGr?n.page:o.page,dateRead:o.dateRead||(fromGr?n.dateRead:''),
-      rating:o.rating||n.rating,pages:o.pages||n.pages,isbn:o.isbn||n.isbn,format:o.format||n.format,review:o.review||n.review,t:Date.now()}});
-  return {books:[...merged,...old.filter(b=>!used.has(b))],added};
+// Todos los importadores (Goodreads, Google Play Libros, Kindle) acaban aquí: lo que llega se junta con la biblioteca
+// sin duplicar nada (LIBROS.mergeAll). Si algún libro ya estaba, antes de guardar se enseña cuáles se juntan.
+let impPrev=null;
+const nb=(n,one,many)=>`${n} ${n===1?one:many}`;
+function importBooks(src,books,ask=true){
+  const had=S&&S.books.length&&!S.sample,res=LIBROS.mergeAll(had?S.books:[],books);
+  if(ask&&res.joined.length){impPrev={src,res,count:books.length};openId='impprev';armed=null;return renderSheet()}
+  saveImport(src,res,books.length);
+}
+function saveImport(src,res,count){
+  impPrev=null;
+  startLib({...(S||{}),books:res.books,goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:res.added});
+  $('#imp-err').hidden=true;
+  toast(`${src}: ${nb(res.added,'libro nuevo','libros nuevos')}${res.joined.length?` y ${nb(res.joined.length,'ya estaba','ya estaban')} (sin duplicar)`:''}`);
+}
+function sheetImpPrev(){
+  if(!impPrev)return '';const {src,res,count}=impPrev,j=res.joined;
+  return `<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">Antes de guardar</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
+  <div class="stack-10">
+    <p>De ${esc(src)} llegan <b>${count}</b> libros: <b>${res.added}</b> ${res.added===1?'nuevo':'nuevos'} y <b>${j.length}</b> que ya tenías.</p>
+    <p class="muted small">Los que ya tenías <b>no se duplican</b>: se juntan con el tuyo, se completa lo que le falte (portada, ISBN, páginas…)
+      y se queda el estado más avanzado y la fecha en que lo terminaste.</p>
+    <details${j.length<=8?' open':''}><summary>Ver ${j.length===1?'el que se junta':`los ${j.length} que se juntan`}</summary>
+      <ul class="res-list">${j.slice(0,300).map(([b,inc])=>`<li class="res"><div>${cover(b)}</div><div class="res-body"><b>${esc(b.title)}</b><span>${esc(b.author)}</span>
+        <span>${inc.title!==b.title?`llega como «${esc(inc.title)}» · `:''}queda en ${LABEL[b.status]}</span></div></li>`).join('')}</ul></details>
+    <button class="btn wide" data-impgo>Guardar</button><button class="btn ghost wide" data-close>Cancelar</button>
+  </div>`;
 }
 /* ---------- Traer la biblioteca de Google Play Libros ----------
    Google pide permiso (solo lectura de «Google Libros») en su propia ventana; la contraseña nunca pasa por aquí.
@@ -1368,6 +1484,30 @@ async function fetchPlayBooks(token){
 }
 // Antes de abrir Google se explica su aviso de «app no verificada» (el permiso de Libros es «sensible»
 // y la app no ha pasado la verificación de Google), para que nadie se asuste y se quede a medias.
+/* Juntar libros repetidos que ya estaban en la biblioteca (de antes de evitar duplicados, o de varios dispositivos).
+   Se enseñan primero y el lector decide; de cada grupo se queda uno (el que tiene archivo subido o el más avanzado)
+   con todo lo que tuvieran los demás, y los otros se quitan como cualquier libro borrado (también en sus otros dispositivos). */
+function sheetDupes(){
+  const gs=S?LIBROS.dupGroups(S.books):[];
+  const head=`<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">Libros repetidos</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>`;
+  if(!gs.length)return `${head}<p>No hay libros repetidos en tu biblioteca. 🎉</p><button class="btn ghost wide" data-close>Cerrar</button>`;
+  return `${head}<div class="stack-10">
+    <p>Estos libros están más de una vez. Al juntarlos, de cada grupo queda <b>uno</b> con todo lo que tenían los demás
+      (portada, ISBN, opinión, nota, progreso) y el estado más avanzado.</p>
+    <ul class="res-list">${gs.map(g=>{const k=LIBROS.keeper(g),many=g.filter(b=>b.file).length>1;
+      return `<li class="res"><div>${cover(k)}</div><div class="res-body"><b>${esc(k.title)}</b><span>${esc(k.author)}</span>
+        <span>${many?'Tiene dos archivos subidos: no se junta (quita uno a mano)':`${g.length} veces: ${g.map(b=>`${LABEL[b.status]}${b.format==='paper'?' (papel)':b.format==='ebook'?' (electrónico)':''}`).join(', ')}`}</span></div></li>`}).join('')}</ul>
+    <button class="btn wide" data-dupesgo>Juntar repetidos</button><button class="btn ghost wide" data-close>Ahora no</button></div>`;
+}
+function joinDupes(){
+  const gone=new Set();let n=0;
+  for(const g of LIBROS.dupGroups(S.books)){
+    if(g.filter(b=>b.file).length>1)continue;
+    const k=LIBROS.keeper(g);for(const b of g)if(b!==k){LIBROS.merge(k,b);gone.add(b.id)}n++;
+  }
+  const now=Date.now();S.books=S.books.filter(b=>!gone.has(b.id));S.removed={...(S.removed||{})};gone.forEach(id=>S.removed[id]=now);
+  openId=null;toast(n?`${nb(n,'libro juntado','libros juntados')}: ya no salen repetidos`:'No había nada que juntar');commit();
+}
 function sheetGplay(){
   return `<div class="grab"></div><div style="display:flex;justify-content:space-between;align-items:center"><h2 tabindex="-1">Traer de Google Play Libros</h2><button class="x" data-close aria-label="Cerrar">✕</button></div>
   <div class="stack-10">
@@ -1395,19 +1535,13 @@ async function importPlayBooks(){
     fetch('https://oauth2.googleapis.com/revoke',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
       body:'token='+encodeURIComponent(token)}).catch(()=>{});
     if(!books.length)return toast('No hay libros en tu biblioteca de Google Play Libros');
-    const had=S&&S.books.length&&!S.sample;
-    const res=had?mergeImport(S.books,books):{books,added:books.length};
-    startLib({...(S||{}),books:res.books,goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:books.length});
-    toast(had?`Google Play Libros: ${res.added} libros nuevos (${books.length} en total)`:`${books.length} libros traídos de Google Play Libros`);
+    importBooks('Google Play Libros',books);
   }catch(e){console.error('Google Play Libros:',e);toast('No se ha podido leer tu biblioteca de Google. Inténtalo de nuevo.')}
 }
 $('#csv').addEventListener('change',e=>{
   const file=e.target.files[0];if(!file)return;const rd=new FileReader();
   rd.onload=()=>{try{const books=importGoodreads(String(rd.result));if(!books.length)throw new Error('vacío');
-      const had=S&&S.books.length&&!S.sample;
-      const res=had?mergeImport(S.books,books):{books,added:books.length};
-      startLib({...(S||{}),books:res.books,goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:books.length});
-      $('#imp-err').hidden=true;toast(had?`Biblioteca actualizada: ${res.added} libros nuevos`:`${books.length} libros traídos de Goodreads`)}
+      importBooks('Goodreads',books)}
     catch(err){const m='Este archivo no parece la exportación de Goodreads. Usa el archivo goodreads_library_export.csv.';
       if(S)toast(m);else{$('#imp-err').textContent=m;$('#imp-err').hidden=false}}
     e.target.value=''};
@@ -1571,10 +1705,6 @@ async function kindleTexts(files){
   }
   return out;
 }
-// Mismo libro que uno de la biblioteca: mismo ASIN, o mismo título (sin subtítulo ni serie) y algún apellido en común
-function kindleDup(it,books){
-  return books.find(b=>b.asin&&b.asin===it.asin)||books.find(b=>words(b.title)&&words(b.title)===words(it.title)&&(!it.author||sameBook(b,it.title,it.author)));
-}
 async function kindleRead(files){
   kImp={step:'busy',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId='kindle';renderSheet();
   try{
@@ -1585,16 +1715,17 @@ async function kindleRead(files){
         :'No he encontrado libros de Kindle en este archivo. Elige el ZIP que te ha mandado Amazon tal cual, sin descomprimir.'};
       return renderSheet();
     }
-    const mine=S&&!S.sample?S.books:[];
-    kImp={...kImp,step:'review',untitled:res.untitled,items:res.books.map((b,i)=>{const d=kindleDup(b,mine);
-      return {...b,i,dup:d?d.id:'',on:!d,author:b.author||(d?d.author:''),pages:0,isbn:'',cover:d&&d.cover||''}})};
+    // Ya en la biblioteca (dup) o repetido dentro del propio archivo (rep, p. ej. dos ediciones): se juntan al guardar
+    const mine=LIBROS.index(S&&!S.sample?S.books:[]),seen=LIBROS.index([]);
+    kImp={...kImp,step:'review',untitled:res.untitled,items:res.books.map((b,i)=>{const d=mine.find(b),r=!d&&seen.find(b);seen.add(b);
+      return {...b,i,dup:d?d.id:'',rep:r?r.title:'',on:true,author:b.author||(d?d.author:''),pages:0,isbn:'',cover:d&&d.cover||''}})};
     renderSheet();kindleEnrich();
   }catch(e){console.error('Kindle:',e);kImp={...kImp,step:'intro',err:'No se ha podido leer el archivo. Comprueba que es el ZIP de Amazon (o un CSV/JSON de dentro) y vuelve a probar.'};renderSheet()}
 }
 // Completa autor, páginas, ISBN y portada con la búsqueda de libros de siempre (Google Books → Open Library),
 // de uno en uno para no pasar del límite de Google. Primero los que no tienen autor.
 async function kindleEnrich(){
-  const todo=kImp.items.filter(x=>!x.dup),run=kImp,list=[...todo.filter(x=>!x.author),...todo.filter(x=>x.author).slice(0,80)];
+  const todo=kImp.items.filter(x=>!x.dup&&!x.rep),run=kImp,list=[...todo.filter(x=>!x.author),...todo.filter(x=>x.author).slice(0,80)];
   run.enrich={done:0,total:list.length};
   for(const it of list){
     if(kImp!==run||run.step!=='review')return;
@@ -1620,7 +1751,7 @@ function kindleItemHTML(it){
   return `<li class="res ki${it.on?'':' off'}" id="ki-${it.i}"><input type="checkbox" id="kc-${it.i}" data-kon="${it.i}"${it.on?' checked':''} aria-label="Traer «${esc(it.title)}»">
     <label for="kc-${it.i}" class="ki-cv">${cover({title:it.title,author:it.author,cover:it.cover})}</label>
     <label for="kc-${it.i}" class="res-body"><b>${esc(it.title)}</b><span>${esc(it.author||'Autor desconocido')}</span>
-      <span>${it.dup?'<em>Ya lo tienes (márcalo para ponerlo al día)</em>':esc(when+pct)}</span></label>
+      <span>${it.dup?'<em>Ya lo tienes: se junta con el tuyo, sin duplicarse</em>':it.rep?'<em>Repetido en el archivo: se guarda una sola vez</em>':esc(when+pct)}</span></label>
     <select data-kst="${it.i}" aria-label="Estado de «${esc(it.title)}»">${Object.entries(KST).map(([k,l])=>`<option value="${k}"${k===it.status?' selected':''}>${l}</option>`).join('')}</select></li>`;
 }
 function sheetKindle(){
@@ -1628,9 +1759,9 @@ function sheetKindle(){
   const indep='<p class="note">Marcapaginapp es un proyecto independiente y no tiene ninguna relación con Amazon. Kindle es una marca de Amazon.</p>';
   if(kImp.step==='busy')return `${head('Traer de Amazon Kindle')}<p>Leyendo el archivo de Amazon en tu dispositivo…</p><p class="muted small">Puede tardar un poco si tienes muchos libros.</p>`;
   if(kImp.step==='review'){
-    const its=kImp.items,n=its.filter(x=>x.on).length,dups=its.filter(x=>x.dup).length;
+    const its=kImp.items,n=its.filter(x=>x.on).length,dups=its.filter(x=>x.dup).length,reps=its.filter(x=>x.rep).length;
     return `${head('Revisa tus libros de Kindle')}<div class="stack-10">
-      <p class="muted small">He encontrado <b>${its.length}</b> libros${dups?`; <b>${dups}</b> ya estaban en tu biblioteca y van sin marcar`:''}.
+      <p class="muted small">He encontrado <b>${its.length}</b> libros${dups?`; <b>${dups}</b> ya estaban en tu biblioteca y se juntan con los tuyos, sin duplicarse`:''}${reps?`; ${reps} salen repetidos en el archivo y se guardan una sola vez`:''}.
         Elige cuáles traer y en qué lista va cada uno.${kImp.untitled===1?' Otro no traía título y no se puede reconocer.':kImp.untitled?` Otros ${kImp.untitled} no traían título y no se pueden reconocer.`:''}</p>
       <p class="muted small" id="ki-prog" aria-live="polite">${kindleProgHTML()}</p>
       <div class="row"><button class="btn ghost" data-kall="1">Marcar todos</button><button class="btn ghost" data-kall="0">Ninguno</button></div>
@@ -1655,25 +1786,11 @@ function sheetKindle(){
 }
 function kindleSave(){
   const sel=kImp.items.filter(x=>x.on);if(!sel.length)return;
-  const had=S&&S.books.length&&!S.sample,base=had?S.books:[];let added=0,updated=0;
-  const fresh=[];
-  for(const it of sel){
-    const o=it.dup&&base.find(b=>b.id===it.dup);
-    if(o){// Lo que el lector ya apuntó aquí manda: solo se completa lo que falta y se avanza desde «Quiero leer»
-      const up=o.status==='want'&&it.status!=='want';
-      Object.assign(o,{asin:o.asin||it.asin,format:!o.format?'ebook':o.format==='paper'?'both':o.format,isbn:o.isbn||it.isbn,pages:o.pages||it.pages,
-        status:up?it.status:o.status,dateRead:o.dateRead||(up&&it.status==='read'?it.dateRead:''),page:up&&it.status==='read'?(o.pages||it.pages):o.page});
-      touch(o);updated++;continue}
-    const p=it.pages||0;
-    fresh.push(mk(it.title,it.author||'Autor desconocido',p,it.status,{asin:it.asin,isbn:it.isbn,format:'ebook',
-      cover:it.cover||(it.isbn?`https://covers.openlibrary.org/b/isbn/${it.isbn}-M.jpg?default=false`:''),
-      dateRead:it.status==='read'?it.dateRead:'',page:it.status==='read'?p:0}));added++;
-  }
+  const books=sel.map(it=>{const p=it.pages||0;return mk(it.title,it.author||'Autor desconocido',p,it.status,{asin:it.asin,isbn:it.isbn,format:'ebook',
+    cover:it.cover||(it.isbn?`https://covers.openlibrary.org/b/isbn/${it.isbn}-M.jpg?default=false`:''),
+    dateRead:it.status==='read'?it.dateRead:'',page:it.status==='read'?p:0})});
   kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};
-  startLib({...(S||{}),books:[...fresh,...base],goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:added});
-  const nb=(n,one,many)=>`${n} ${n===1?one:many}`;
-  toast(added&&updated?`Kindle: ${nb(added,'libro añadido','libros añadidos')} y ${nb(updated,'puesto al día','puestos al día')}`
-    :added?`${nb(added,'libro traído','libros traídos')} de Kindle`:`${nb(updated,'libro puesto','libros puestos')} al día`);
+  importBooks('Kindle',books,false); // la revisión de Kindle ya enseña cuáles se juntan
 }
 $('#kindle-file').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)kindleRead(fs)});
 // Marcar/desmarcar y cambiar de lista en la revisión, sin repintar toda la ficha
@@ -2075,10 +2192,10 @@ async function onScanText(txt){
 }
 async function handleIsbn(isbn){
   scanIsbn=isbn;scanState='looking';renderScanStatus();
-  const own=S.books.find(b=>isbnOf(b)===isbn);
+  const own=ownBook({isbn});
   if(own){scanResult={...own,own:true};scanState='found';return renderScanStatus()}
   scanResult=await lookupIsbn(isbn);
-  if(scanResult&&haveBook(scanResult.title)){const b=S.books.find(x=>norm(x.title)===norm(scanResult.title));scanResult={...b,own:true}}
+  const mine=scanResult&&ownBook(scanResult);if(mine)scanResult={...mine,own:true};
   scanState=scanResult?'found':'notfound';renderScanStatus();
 }
 $('#scan-file').addEventListener('change',async e=>{
