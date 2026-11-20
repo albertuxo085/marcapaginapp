@@ -1277,6 +1277,14 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',async e=>{
   const f=e.target;
+  if(f.matches('[data-coverurl]')){e.preventDefault();
+    const b=S&&S.books.find(x=>x.id===openId);let url=$('#cover-url').value.trim();if(!b||!url)return;
+    if(!/^https?:\/\/\S+$/i.test(url))return toast('Pega una dirección que empiece por https://');
+    url=url.replace(/^http:/i,'https:'); // la app va por https: una imagen por http no se vería
+    const btn=f.querySelector('button');btn.disabled=true;btn.textContent='Probando…';
+    const ok=await imgOk(url);btn.disabled=false;btn.textContent='Usar';
+    if(!ok)return toast('No se puede cargar esa imagen. Comprueba que es la dirección de la imagen (no de la página) o descárgala y súbela.');
+    return setOwnCover(b,url,'Portada cambiada')}
   if(f.matches('[data-cform]')){e.preventDefault();
     const inp=f.querySelector('input'),text=inp.value.trim().slice(0,280);if(!text)return;inp.value='';
     const ev=feed.find(x=>x.id===f.dataset.cform);if(ev){ev.comments.push({user_id:me.id,text,created_at:new Date().toISOString()});renderFriends()}
@@ -2297,13 +2305,52 @@ async function loadCoverChoices(b){
   if(coverPick.id!==b.id)return;
   coverPick={id:b.id,state:'done',list:cands.filter((_,i)=>ok[i])};renderSheet();
 }
+// Además de elegir entre las encontradas, el lector puede subir su propia imagen o pegar la dirección de una de internet
+const ownCoverHTML=()=>`<div class="stack-8"><b class="small">O pon la tuya</b>
+  <div class="row"><label class="btn ghost" for="cover-file">Subir una imagen</label></div>
+  <form class="name-edit" data-coverurl><label for="cover-url" class="sr">Dirección (URL) de la imagen</label>
+    <input id="cover-url" type="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="Pega la dirección de la imagen (https://…)"><button class="btn">Usar</button></form>
+  <p class="muted small">En la web donde esté la portada, mantén pulsada la imagen (o clic derecho) y elige «Copiar dirección de la imagen».</p></div>`;
 function coverPickHTML(b){
   if(coverPick.id!==b.id)return `<button class="btn link" data-findcovers>${b.cover?'Cambiar portada':'Buscar portada'}</button>`;
-  if(coverPick.state==='loading')return '<p class="muted small">Buscando portadas en Google Books, Apple Books y Open Library…</p>';
+  if(coverPick.state==='loading')return `<section class="stack-10"><h3>Elige la portada</h3><p class="muted small">Buscando portadas en Google Books, Apple Books y Open Library…</p>
+    ${ownCoverHTML()}<div class="row"><button class="btn link" data-closepick>Cancelar</button></div></section>`;
   return `<section class="stack-10"><h3>Elige la portada</h3>${coverPick.list.length?`<div class="cover-pick">${coverPick.list.map((h,i)=>`<button data-pickcover="${i}" aria-label="Usar esta portada">${cover({title:h.title||b.title,author:h.author||'',cover:h.cover})}<small>${esc(h.src||'')}</small></button>`).join('')}</div>`
     :'<p class="muted small">No he encontrado ninguna portada para este libro.</p>'}
+    ${ownCoverHTML()}
     <div class="row"><button class="btn ghost" data-pickcover="none">Usar la portada de colores</button><button class="btn link" data-closepick>Cancelar</button></div></section>`;
 }
+// Las portadas subidas van al almacén público de imágenes («avatars»), en la carpeta del lector: <id>/portadas/…
+// (las mismas reglas que la foto de perfil: cada uno solo escribe en la suya). Sin cuenta, se guardan dentro de la biblioteca.
+const myCoverPrefix=()=>mode==='cloud'&&me?sb.storage.from('avatars').getPublicUrl(`${me.id}/portadas/`).data.publicUrl:'';
+function setOwnCover(b,url,msg){
+  const pre=myCoverPrefix(),old=b.cover||'';
+  if(pre&&old.startsWith(pre)&&old!==url)sb.storage.from('avatars').remove([`${me.id}/portadas/`+old.slice(pre.length).split('?')[0]]).catch(()=>{});
+  Object.assign(b,{cover:url,cv:COVER_V,cvAt:Date.now(),coverManual:true});touch(b);
+  coverPick={id:null,state:'idle',list:[]};toast(msg);commit();
+}
+// La imagen se reduce (como mucho 600 px de alto) y se guarda en JPG, para que pese poco
+async function coverJpeg(file,maxH=600,maxW=420){
+  const img=await decodeImage(file),w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  if(!w||!h)throw new Error('decode');
+  const k=Math.min(1,maxH/h,maxW/w),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
+}
+$('#cover-file').addEventListener('change',async e=>{
+  const file=e.target.files[0];e.target.value='';const b=S&&S.books.find(x=>x.id===openId);if(!file||!b)return;
+  let c;
+  try{c=await coverJpeg(file)}
+  catch(err){return toast(/hei[cf]/i.test(file.type+file.name)
+    ?'Esa imagen está en formato HEIC y este navegador no la abre. Haz una captura de pantalla y sube la captura.'
+    :'No se puede abrir esa imagen. Prueba con otra (JPG o PNG).')}
+  if(mode!=='cloud')return setOwnCover(b,c.toDataURL('image/jpeg',.8),'Portada cambiada');
+  toast('Subiendo la portada…');
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(!blob)return toast('No se puede abrir esa imagen. Prueba con otra (JPG o PNG).');
+  const path=`${me.id}/portadas/${b.id}-${Date.now()}.jpg`;
+  const up=await sb.storage.from('avatars').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
+  if(up.error){console.error('Portada:',up.error);return toast('No se ha podido subir la portada: '+(up.error.message||'revisa tu conexión'))}
+  setOwnCover(b,sb.storage.from('avatars').getPublicUrl(path).data.publicUrl,'Portada subida');
+});
 function renderCoversSoon(){clearTimeout(coverRenderT);coverRenderT=setTimeout(()=>{if(S){renderReading();renderLibrary()}},300)}
 async function kickCovers(){
   if(coversRunning||!S)return;coversRunning=true;

@@ -58,6 +58,10 @@ Los libros se fusionan entre dispositivos por libro (`t` = última modificación
 `renderFriends`, `renderMessages`, `sheetChat`, `openBook` (lector EPUB), `noticesHTML` / `pushOn` (avisos),
 `sheetAdmin` / `adminCall`, `importGoodreads`, `sheetKindle` / `KINDLE.parse`, `findCover` (portadas: Open Library → Google Books → Apple Books).
 
+**Portada propia** (`coverPickHTML` → `ownCoverHTML`, `setOwnCover`): en «Cambiar portada» se puede subir una imagen (se reduce a
+≤ 600 px y va al almacén público `avatars`, carpeta `<id>/portadas/`, con las mismas reglas que la foto de perfil; sin cuenta, como
+data URL dentro de la biblioteca) o pegar la URL de una imagen (se comprueba que carga). Al cambiarla se borra la subida anterior.
+
 ## Probar en local
 
 Es una web estática: sirve la carpeta con cualquier servidor, por ejemplo `npx serve .` o
