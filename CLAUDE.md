@@ -101,6 +101,8 @@ un amigo) no se duplica nunca. Todo pasa por el bloque `LIBROS` de `app.js` (ent
 - `LIBROS.same/find/index`: mismo libro si comparten ISBN (10 y 13 convertidos), ASIN (si es un ISBN-10 también cuenta como ISBN),
   `gbid` u `olid`; si no, mismo `tkey(título)` (sin tildes, subtítulo, serie, «(Spanish Edition)», «Edición Kindle», artículo inicial)
   y algún apellido en común (vale «Apellido, Nombre»; si un lado no tiene autor basta el título). Así se juntan papel y Kindle.
+  El número de parte/tomo («1 de 4», «Tomo 3», «Vol. 2», «#1») distingue libros si los dos lo tienen, y el título solo se corta
+  en «:» (no en « - »). Ojo con relajarlo: hay bibliotecas reales con PDFs por partes.
 - `LIBROS.merge`: completa lo que falta, junta el formato (papel + electrónico = `both`) y se queda el estado más avanzado
   (quiero leer < leyendo < no terminado < leído) y la fecha de fin. Nunca retrocede.
 - `LIBROS.mergeAll`: lo usan todos los importadores vía `importBooks(src, books)`; si algo se junta, `sheetImpPrev` lo enseña antes de guardar
