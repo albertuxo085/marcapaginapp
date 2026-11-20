@@ -76,12 +76,23 @@ const LIBROS=(()=>{
     return b+((10-sum%10)%10);
   }
   // Título comparable: sin subtítulo, sin lo que va entre paréntesis o corchetes (serie, edición), sin artículo inicial
+  // (Solo se corta en «:»; un guion puede separar dos libros distintos: «La máscara - El retorno» / «La máscara - El origen»)
+  const noExt=s=>plain(s).replace(/\.(pdf|epub|mobi|azw3?|kfx|txt|docx?)\s*$/,'');
   function tkey(t){
-    let s=plain(t).replace(/\[[^\]]*\]|\([^)]*\)/g,' ').split(/:|\s[-–—]\s|\s\/\s/)[0];
+    let s=noExt(t).replace(/\[[^\]]*\]|\([^)]*\)/g,' ').split(':')[0];
     s=s.replace(/\b(edicion kindle|kindle edition|ebook kindle|e-?book|spanish edition|edicion espanola|edicion en espanol)\b/g,' ')
       .replace(/#\s*\d+/g,' ').replace(/[^a-z0-9ñ]+/g,' ').trim();
     const w=s.split(' ');if(w.length>1&&/^(el|la|los|las|lo|un|una|the|a|an|le|les|il|l)$/.test(w[0]))w.shift();
     return w.join(' ');
+  }
+  // Número de parte, tomo o entrega: «(2 de 4)», «Tomo 3», «Vol. 2», «#1», «(Saga Tal 1)». Si los dos lo tienen y no coincide,
+  // son libros distintos aunque el título base sea el mismo. Si solo lo tiene uno («El nombre del viento» y
+  // «El nombre del viento (Crónica… 1)»), no se tiene en cuenta.
+  function part(t){
+    const s=noExt(t),m=s.match(/\b(\d{1,3})\s*(?:de|of|\/)\s*\d{1,3}\b/)||s.match(/(?:\b(?:tomo|vol|volumen|volume|parte|part|libro|book|entrega|n[ºo°])\.?|#)\s*(\d{1,3})\b/)
+      ||s.match(/\([^)]*?\b(\d{1,3})\)\s*$/)||s.match(/\b([ivx]{1,4})\s*$/);
+    if(!m)return '';const v=m[1];
+    return /^[ivx]+$/.test(v)?String({i:1,ii:2,iii:3,iv:4,v:5,vi:6,vii:7,viii:8,ix:9,x:10}[v]||v):String(+v);
   }
   const NOT_NAME=new Set(['autor','autora','autores','desconocido','unknown','author','authors','varios','vvaa','del','las','los','von','van','der','den','and','con','por','the','editor','editora','translator','traductor','traductora','illustrator','ilustrador','ilustradora','edition','edicion']);
   const atoks=a=>new Set(plain(a).split(/[^a-z]+/).filter(w=>w.length>2&&!NOT_NAME.has(w)));
@@ -93,19 +104,20 @@ const LIBROS=(()=>{
   }
   const cache=new WeakMap();
   const keys=b=>{let k=cache.get(b);if(!k||k.src!==b.title+'|'+b.author+'|'+b.isbn+'|'+b.asin){
-    k={src:b.title+'|'+b.author+'|'+b.isbn+'|'+b.asin,t:tkey(b.title),a:atoks(b.author),ids:ids(b)};cache.set(b,k)}return k};
+    k={src:b.title+'|'+b.author+'|'+b.isbn+'|'+b.asin,t:tkey(b.title),p:part(b.title),a:atoks(b.author),ids:ids(b)};cache.set(b,k)}return k};
   const authorsOk=(x,y)=>!x.size||!y.size||[...x].some(w=>y.has(w));
+  const titleOk=(x,y)=>!!x.t&&x.t===y.t&&(!x.p||!y.p||x.p===y.p)&&authorsOk(x.a,y.a);
   function same(a,b){
     if(a===b)return true;const x=keys(a),y=keys(b);
     if(x.ids.some(k=>y.ids.includes(k)))return true;
-    return !!x.t&&x.t===y.t&&authorsOk(x.a,y.a);
+    return titleOk(x,y);
   }
   // Índice para buscar rápido en bibliotecas grandes
   function index(list){
     const byId=new Map(),byT=new Map();
     const add=b=>{const k=keys(b);k.ids.forEach(i=>byId.has(i)||byId.set(i,b));if(k.t){const l=byT.get(k.t)||[];l.push(b);byT.set(k.t,l)}};
     const find=b=>{const k=keys(b);for(const i of k.ids)if(byId.has(i))return byId.get(i);
-      return (byT.get(k.t)||[]).find(o=>o!==b&&authorsOk(keys(o).a,k.a))||null};
+      return (byT.get(k.t)||[]).find(o=>o!==b&&titleOk(keys(o),k))||null};
     list.forEach(add);return {add,find};
   }
   const find=(b,list)=>list.find(o=>same(o,b))||null;
@@ -1393,7 +1405,8 @@ function importBooks(src,books,ask=true){
 }
 function saveImport(src,res,count){
   impPrev=null;
-  startLib({...(S||{}),books:res.books,goal:S?S.goal:24,log:S?S.log:[],sample:false},'import',{count:res.added});
+  // Solo se avisa a los amigos si llega algo nuevo (si solo se han juntado libros, no hay nada que contar)
+  startLib({...(S||{}),books:res.books,goal:S?S.goal:24,log:S?S.log:[],sample:false},res.added?'import':null,{count:res.added});
   $('#imp-err').hidden=true;
   toast(`${src}: ${nb(res.added,'libro nuevo','libros nuevos')}${res.joined.length?` y ${nb(res.joined.length,'ya estaba','ya estaban')} (sin duplicar)`:''}`);
 }

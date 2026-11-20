@@ -70,6 +70,12 @@ const ok=(c,msg,extra)=>{const li=document.createElement('li');li.className=c?'o
   ok(L.same({title:'Cien años de soledad',author:'García Márquez, Gabriel'},{title:'Cien Años De Soledad',author:'Gabriel García Márquez'}),'autor «Apellido, Nombre» = «Nombre Apellido»');
   ok(!L.same({title:'Nada',author:'Carmen Laforet'},{title:'Nada',author:'Janne Teller'}),'mismo título y distinto autor: libros distintos');
   ok(!L.same({title:'Harry Potter 1',author:'J. K. Rowling'},{title:'Harry Potter 2',author:'J. K. Rowling'}),'distinto número de tomo: libros distintos');
+  const partes=[1,2,3,4].map(n=>({title:`La Mascara - El retorno (${n} de 4).pdf`,author:'Autor desconocido'}));
+  ok(L.dupGroups(partes).length===0,'«(1 de 4)… (4 de 4).pdf»: cuatro partes distintas, no repetidos');
+  ok(L.same(partes[1],{title:'La Mascara - El retorno (2 de 4)',author:''}),'la misma parte con y sin «.pdf» sí es el mismo');
+  ok(!L.same({title:'La máscara - El retorno',author:'X'},{title:'La máscara - El origen',author:'X'}),'lo que va tras un guion cuenta: libros distintos');
+  ok(!L.same({title:'Dune. Tomo 2',author:'Herbert'},{title:'Dune. Tomo 3',author:'Herbert'})&&!L.same({title:'Saga (Vol. 1)',author:'A'},{title:'Saga (Vol. 2)',author:'A'}),'«Tomo 2»/«Tomo 3» y «Vol. 1»/«Vol. 2»: distintos');
+  ok(L.same({title:'Necrópolis',author:'Carlos Sisí'},{title:'Necropolis',author:'Sisí, Carlos'}),'el mismo libro dos veces sí es repetido');
   ok(L.same({title:'Nombre del viento',author:'X',isbn:'8401352797'},{title:'El nombre del viento: edición especial',author:'Y',isbn:'9788401352799'}),'mismo ISBN en forma 10 y 13: mismo libro');
   ok(L.same({title:'Nada',asin:'8423342247'},{title:'Otra cosa',isbn:'9788423342242'}),'ASIN que es un ISBN-10 = ese ISBN');
   // El mismo libro desde Goodreads (papel, leído), Google Play Libros (electrónico, quiero leer) y Kindle (leyendo, sin autor)
