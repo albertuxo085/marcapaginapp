@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Conoce Marcapaginapp</title>
 <meta name="description" content="Marcapaginapp: apunta lo que lees, compártelo con tus amigos y descubre tu año lector. Así funciona, paso a paso.">
-<meta name="theme-color" content="#0F6E66">
+<meta name="theme-color" content="#C2410C">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Marcapaginapp">
 <meta property="og:title" content="Conoce Marcapaginapp">
@@ -21,19 +21,19 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap">
 <style>
 :root{
-  --bg:#F2F5F4;--surface:#FFFFFF;--surface-2:#E6ECEA;--fg:#13201E;--muted:#566865;--line:#D3DCD9;
-  --primary:#0F6E66;--on-primary:#FFFFFF;--hl:#F2C94C;--hl-ink:#3A2E00;--deep:#16302B;--mint:#C9E4CA;
-  --shadow:0 1px 2px rgba(15,40,36,.08),0 18px 50px rgba(15,40,36,.14);
+  --bg:#F8F3EF;--surface:#FFFFFF;--surface-2:#F0E6DF;--fg:#24160F;--muted:#6E5A50;--line:#E6D7CC;
+  --primary:#C2410C;--on-primary:#FFFFFF;--hl:#F2C94C;--hl-ink:#3A2E00;--deep:#3A1D10;--mint:#FFD9C2;
+  --shadow:0 1px 2px rgba(60,30,15,.08),0 18px 50px rgba(60,30,15,.14);
   --font-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --font-body:"Atkinson Hyperlegible",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0E1413;--surface:#172020;--surface-2:#202B2A;--fg:#E6EEEC;--muted:#94A6A2;--line:#2A3735;
-  --primary:#5CC7BA;--on-primary:#062521;--hl:#E8C14A;--hl-ink:#2A2100;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45);color-scheme:dark}}
+  --bg:#17110E;--surface:#221914;--surface-2:#2E231D;--fg:#F4EAE4;--muted:#B8A398;--line:#3D2E26;
+  --primary:#FB923C;--on-primary:#2B1206;--hl:#E8C14A;--hl-ink:#2A2100;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45);color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0E1413;--surface:#172020;--surface-2:#202B2A;--fg:#E6EEEC;--muted:#94A6A2;--line:#2A3735;
-  --primary:#5CC7BA;--on-primary:#062521;--hl:#E8C14A;--hl-ink:#2A2100;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45);color-scheme:dark}
+  --bg:#17110E;--surface:#221914;--surface-2:#2E231D;--fg:#F4EAE4;--muted:#B8A398;--line:#3D2E26;
+  --primary:#FB923C;--on-primary:#2B1206;--hl:#E8C14A;--hl-ink:#2A2100;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px rgba(0,0,0,.45);color-scheme:dark}
 
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -89,10 +89,10 @@ mark{background:linear-gradient(transparent 58%,var(--hl) 58%);color:inherit;pad
 .thanks .card::after{content:"";position:absolute;right:-90px;top:-90px;width:280px;height:280px;border-radius:50%;background:rgba(242,201,76,.12)}
 .thanks .eyebrow{color:var(--hl)}
 .thanks h2{font-size:clamp(2rem,6vw,3.2rem);margin:10px 0 20px;position:relative}
-.thanks p{font-size:1.12rem;color:#D8E9E1;max-width:62ch;position:relative}
+.thanks p{font-size:1.12rem;color:#F6DCCB;max-width:62ch;position:relative}
 .thanks p+p{margin-top:14px}
 .thanks .sig{font-family:var(--font-display);font-weight:800;color:var(--hl);font-size:1.3rem}
-.thanks .fine{font-size:.85rem;color:#9FC2B5;margin-top:22px}
+.thanks .fine{font-size:.85rem;color:#E8B79C;margin-top:22px}
 
 /* Pasos */
 .how{padding:24px 0 40px}
@@ -117,10 +117,10 @@ mark{background:linear-gradient(transparent 58%,var(--hl) 58%);color:inherit;pad
 .year{padding:64px 0;background:var(--deep);color:#fff;margin-top:24px}
 .year .eyebrow{color:var(--hl)}
 .year h2{font-size:clamp(2rem,6vw,3.2rem);margin-top:10px}
-.year .lead{color:#C9E4CA;margin-top:12px;font-size:1.1rem;max-width:58ch}
+.year .lead{color:#FFD9C2;margin-top:12px;font-size:1.1rem;max-width:58ch}
 .reel{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:32px 20px 12px;margin:0 -20px;scrollbar-width:thin}
 .reel figure{margin:0;flex:0 0 min(240px,64vw);scroll-snap-align:center}
-.reel figcaption{margin-top:12px;font-size:.95rem;color:#C9E4CA;text-align:center}
+.reel figcaption{margin-top:12px;font-size:.95rem;color:#FFD9C2;text-align:center}
 .reel .phone{background:#050a09}
 @media (min-width:1080px){.reel{justify-content:center;overflow:visible}}
 

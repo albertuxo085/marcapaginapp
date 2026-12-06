@@ -93,6 +93,7 @@ class MainActivity : AppCompatActivity() {
         web = WebView(this)
         raiz.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(raiz)
+        comprobarVisorWeb()
         ViewCompat.setOnApplyWindowInsetsListener(raiz) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
@@ -167,6 +168,30 @@ class MainActivity : AppCompatActivity() {
         val destino = leerIntent(intent)
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl(destino ?: INICIO)
+    }
+
+    /**
+     * La app enseña la web con el «Android System WebView» del móvil. En móviles antiguos (Android 7 a 9)
+     * puede estar sin actualizar y algunas pantallas se verían mal: se avisa una vez por versión y se lleva a Google Play.
+     */
+    private fun comprobarVisorWeb() {
+        val mayor = try {
+            Regex("Chrome/(\\d+)").find(android.webkit.WebSettings.getDefaultUserAgent(this))?.groupValues?.get(1)?.toIntOrNull()
+        } catch (e: Exception) { null } ?: return
+        if (mayor >= 100 || prefs.getInt("aviso_visor_web", 0) == mayor) return
+        prefs.edit().putInt("aviso_visor_web", mayor).apply()
+        val paquete = (if (Build.VERSION.SDK_INT >= 26) WebView.getCurrentWebViewPackage()?.packageName else null)
+            ?: "com.google.android.webview"
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Actualiza el visor web de Android")
+            .setMessage("Marcapaginapp usa el «Android System WebView» del móvil, y el tuyo está desactualizado (versión $mayor). " +
+                "Algunas pantallas podrían verse mal. Actualizarlo es gratis y lo haces en Google Play.")
+            .setPositiveButton("Actualizar") { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$paquete"))) }
+                catch (e: Exception) { abrirFuera(Uri.parse("https://play.google.com/store/apps/details?id=$paquete")) }
+            }
+            .setNegativeButton("Ahora no", null)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {

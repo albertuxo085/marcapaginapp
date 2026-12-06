@@ -24,10 +24,10 @@ Sin framework ni compilación: HTML + CSS + JavaScript plano. Se publica la carp
 |---|---|
 | `index.html` | Estructura: pantallas de entrada, menú (Leyendo, Biblioteca, Amigos, Mensajes, Buscar, Progreso), lector EPUB |
 | `app.js` | Toda la lógica (~125 KB). Estado global `S` = biblioteca del usuario |
-| `styles.css` | Estilos con variables de color (`--bg`, `--fg`, `--primary`…) y modo claro/oscuro por `data-theme` |
+| `styles.css` | Estilos con variables de color (`--bg`, `--fg`, `--primary`…) y modo claro/oscuro por `data-theme`. Paleta naranja y cálida (primario `#C2410C`, oscuro `#FB923C`); sin verdes salvo el de «correcto» |
 | `config.js` | URL y clave pública (anon) de Supabase + clave de Google Books. Son claves públicas de cliente |
 | `sw.js` | Service worker: caché «red primero» y notificaciones push. **Sube `CACHE` (`marcapaginas-vNN`) en cada publicación** |
-| `manifest.webmanifest`, `icons/` | App instalable. Logo: libro abierto con taza de café (`icons/icon.svg`) |
+| `manifest.webmanifest`, `icons/` | App instalable. Logo: gafas de lector sobre un libro abierto, fondo coral `#E4704F` (`icons/icon.svg`; todas las variantes salen de un mismo dibujo) |
 | `supabase/*.sql` | Esquema de la base de datos, ya ejecutado (orden: schema, amistades, cuenta, libros, chat, avisos, admin) |
 | `supabase/functions/notify` | Edge Function: avisa de mensajes nuevos (Web Push sin contenido + correo por Gmail) |
 | `supabase/functions/admin` | Edge Function: panel de administración (listar, cambiar correo, enviar reseteo, borrar cuenta) |
@@ -138,6 +138,7 @@ Amazon no tiene API: el lector pide «Solicitar tus datos» (categoría Kindle) 
 ## App nativa de Android (carpeta `android/`)
 
 App propia en Kotlin (sin navegador): una WebView que carga la web publicada, así que **los cambios de la web le llegan solos**.
+Funciona desde **Android 7** (`minSdk 24`). Si el «Android System WebView» del móvil es anterior a la versión 100, avisa una vez para actualizarlo (`comprobarVisorWeb`).
 Mismo paquete (`dev.pages.marcapaginapp.twa`) y misma clave de firma que la APK anterior: se instala encima.
 - `MainActivity.kt`: WebView, subir archivos, cámara (ISBN), enlaces externos en pestaña del navegador (Custom Tab),
   botón atrás (`window.MarcapaginappBack`), y el puente `window.MarcapaginappNative` (version, pushState, requestPush,

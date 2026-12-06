@@ -1,24 +1,24 @@
 /* Layout: móvil = contenido + barra de pestañas abajo; tablet/escritorio = rail lateral + contenido */
 :root{
-  --bg:#F2F5F4; --surface:#FFFFFF; --surface-2:#E6ECEA; --fg:#13201E; --muted:#566865;
-  --line:#D3DCD9; --primary:#0F6E66; --on-primary:#FFFFFF; --hl:#F2C94C; --hl-ink:#3A2E00; --danger:#B4232F; --love:#D23F57; --ok:#1F7A3E;
-  --shadow:0 1px 2px rgba(15,40,36,.08),0 6px 20px rgba(15,40,36,.06);
+  --bg:#F8F3EF; --surface:#FFFFFF; --surface-2:#F0E6DF; --fg:#24160F; --muted:#6E5A50;
+  --line:#E6D7CC; --primary:#C2410C; --on-primary:#FFFFFF; --hl:#F2C94C; --hl-ink:#3A2E00; --danger:#B4232F; --love:#D23F57; --ok:#1F7A3E;
+  --shadow:0 1px 2px rgba(60,30,15,.08),0 6px 20px rgba(60,30,15,.06);
   /* Gráfico de la biblioteca, orden fijo: leídos, leyendo, quiero leer, no terminados (validado para daltonismo) */
-  --c-read:#008A7B; --c-reading:#C98F0E; --c-want:#3D6FB6; --c-dnf:#C2506A;
+  --c-read:#D2561E; --c-reading:#D9A21B; --c-want:#3D6FB6; --c-dnf:#7E57B8;
   --font-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --font-body:"Atkinson Hyperlegible",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
 }
 /* Tema: «Automático» sigue al móvil; «Claro» u «Oscuro» los fija el lector (data-theme en <html>) */
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0E1413; --surface:#172020; --surface-2:#202B2A; --fg:#E6EEEC; --muted:#94A6A2;
-  --line:#2A3735; --primary:#5CC7BA; --on-primary:#062521; --hl:#E8C14A; --hl-ink:#2A2100; --danger:#F07178; --love:#FF7A8E; --ok:#6FD39A;
-  --c-read:#2FA295; --c-reading:#AD8619; --c-want:#6A93D6; --c-dnf:#CF6880;
+  --bg:#17110E; --surface:#221914; --surface-2:#2E231D; --fg:#F4EAE4; --muted:#B8A398;
+  --line:#3D2E26; --primary:#FB923C; --on-primary:#2B1206; --hl:#E8C14A; --hl-ink:#2A2100; --danger:#F07178; --love:#FF7A8E; --ok:#6FD39A;
+  --c-read:#F08A4B; --c-reading:#D9B23A; --c-want:#6A93D6; --c-dnf:#A98BDB;
   --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0E1413; --surface:#172020; --surface-2:#202B2A; --fg:#E6EEEC; --muted:#94A6A2;
-  --line:#2A3735; --primary:#5CC7BA; --on-primary:#062521; --hl:#E8C14A; --hl-ink:#2A2100; --danger:#F07178; --love:#FF7A8E; --ok:#6FD39A;
-  --c-read:#2FA295; --c-reading:#AD8619; --c-want:#6A93D6; --c-dnf:#CF6880;
+  --bg:#17110E; --surface:#221914; --surface-2:#2E231D; --fg:#F4EAE4; --muted:#B8A398;
+  --line:#3D2E26; --primary:#FB923C; --on-primary:#2B1206; --hl:#E8C14A; --hl-ink:#2A2100; --danger:#F07178; --love:#FF7A8E; --ok:#6FD39A;
+  --c-read:#F08A4B; --c-reading:#D9B23A; --c-want:#6A93D6; --c-dnf:#A98BDB;
   --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme:dark}
 
 *{box-sizing:border-box}
@@ -248,7 +248,7 @@ textarea:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
 .stepper b{min-width:3ch;text-align:center;font-family:var(--font-display);font-size:1.4rem;font-variant-numeric:tabular-nums}
 
 /* Hoja */
-.sheet-wrap{position:fixed;inset:0;z-index:56;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,14,12,.45)}
+.sheet-wrap{position:fixed;inset:0;z-index:56;display:flex;align-items:flex-end;justify-content:center;background:rgba(20,10,5,.45)}
 .sheet{width:100%;max-height:88vh;overflow-y:auto;background:var(--surface);border-radius:24px 24px 0 0;
   padding:12px max(20px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));
   display:flex;flex-direction:column;gap:18px;animation:up .25s ease}
@@ -387,7 +387,7 @@ textarea:focus{outline:3px solid color-mix(in srgb,var(--primary) 40%,transparen
 /* Tu año lector */
 .year-btn{align-self:flex-start;background:var(--hl);color:var(--hl-ink)}
 .year-banner{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;
-  background:linear-gradient(120deg,#16302B,#0F6E66);color:#fff;border-radius:20px;padding:14px 16px;box-shadow:var(--shadow)}
+  background:linear-gradient(120deg,#3A1D10,#C2410C);color:#fff;border-radius:20px;padding:14px 16px;box-shadow:var(--shadow)}
 .year-banner>span:first-child{font-size:1.6rem}
 .apk-banner{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:6px 6px 6px 14px;box-shadow:var(--shadow)}
 .apk-banner .cta-main{border:0;background:none;font:inherit;text-align:left;cursor:pointer}
@@ -406,7 +406,7 @@ a.btn{text-decoration:none;text-align:center}
 .year-banner small{display:block;opacity:.85}
 
 /* Historias del año lector: pantalla completa, colores fijos (iguales en claro y oscuro) */
-.story{position:fixed;inset:0;z-index:80;background:var(--st-bg,#0F6E66);color:var(--st-ink,#fff);transition:background .35s;
+.story{position:fixed;inset:0;z-index:80;background:var(--st-bg,#C2410C);color:var(--st-ink,#fff);transition:background .35s;
   display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px))}
 .story[hidden]{display:none}
 .st-bars{display:flex;gap:4px;position:relative;z-index:3;max-width:560px;width:100%;margin:0 auto}

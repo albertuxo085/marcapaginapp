@@ -29,8 +29,8 @@ const showApk=()=>!IN_APP&&!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(navi
 const apkHTML=(cls='btn ghost wide')=>showApk()?`<a class="${cls}" href="${APK_URL}" download="Marcapaginapp.apk">📱 Descargar la app para Android</a>
   <p class="muted small">Es gratis y ocupa 1 MB. Al abrirla, Android te pedirá permiso para «instalar apps de origen desconocido»: acéptalo, es normal en apps que no vienen de Google Play.</p>`:'';
 const COVERS=[['#1F4E5F','#F3E9D2'],['#7A2E3A','#F6E7E1'],['#2F5D3A','#EAF2E3'],['#E2B33C','#2A2412'],['#3B3F7A','#E8E9FA'],
-  ['#C8553D','#FFF1E8'],['#16302B','#C9E4CA'],['#5E4B8B','#F1ECFA'],['#0E6E8C','#E3F4F8'],['#B9C4C9','#1C2629'],['#8A5A2B','#FBEBD7']];
-const AVATAR_COLORS=['#0F6E66','#7A2E3A','#3B3F7A','#C8553D','#5E4B8B','#0E6E8C','#8A5A2B','#2F5D3A'];
+  ['#C8553D','#FFF1E8'],['#3A1D10','#FFD9C2'],['#5E4B8B','#F1ECFA'],['#0E6E8C','#E3F4F8'],['#B9C4C9','#1C2629'],['#8A5A2B','#FBEBD7']];
+const AVATAR_COLORS=['#C2410C','#7A2E3A','#3B3F7A','#C8553D','#5E4B8B','#0E6E8C','#8A5A2B','#B45309'];
 const LABEL={want:'Quiero leer',reading:'Leyendo',read:'Leído',dnf:'No terminado'};
 const SHELVES={want:'Quiero leer',reading:'Leyendo',read:'Leídos',dnf:'No terminados'};
 const FORMAT={paper:'Papel',ebook:'Electrónico',both:'Ambos'};
@@ -579,7 +579,7 @@ let story=null;
 function storySlides(){
   const yr=storyYear(),y=yearStats(yr),n=y.r.length,who=me&&names[me.id]?names[me.id].split(' ')[0]:'';
   const S1=(bg,ink,html,card=false)=>({bg,ink,html,card});
-  const sl=[S1('#0F6E66','#fff',`<p class="st-k">Marcapaginapp</p><h2 class="st-title">Tu año lector<span>${yr}</span></h2>
+  const sl=[S1('#C2410C','#fff',`<p class="st-k">Marcapaginapp</p><h2 class="st-title">Tu año lector<span>${yr}</span></h2>
     <p class="st-p">${who?esc(who)+', vamos':'Vamos'} a repasar todo lo que has leído.</p><p class="st-hint">Toca a la derecha para avanzar</p>`)];
   if(!n){sl.push(S1('#F2C94C','#3A2E00',`<p class="st-k">${yr}</p><h2 class="st-title">Aún no hay libros terminados</h2>
     <p class="st-p">Cuando termines tu primer libro de ${yr}, aquí aparecerá tu resumen. ¡Te espera!</p><button class="st-btn" data-stclose>Cerrar</button>`));sl[1].last=true;return sl}
@@ -597,7 +597,7 @@ function storySlides(){
   else if(y.authorsN>1)sl.push(S1('#5E4B8B','#fff',`<p class="st-k">Has leído a</p><p class="st-num">${y.authorsN}</p><p class="st-unit">autores distintos</p><p class="st-p">Ni uno repetido. ¡Qué variedad!</p>`));
   if(y.best>1)sl.push(S1('#C8553D','#fff',`<p class="st-k">Tu racha más larga</p><p class="st-num">${y.best}</p><p class="st-unit">días seguidos leyendo</p>`));
   if(y.top.length){const b=y.top[0],more=y.five.filter(x=>x!==b).slice(0,4);
-    sl.push(S1('#16302B','#C9E4CA',`<p class="st-k">Tu libro del año</p><div class="st-cover">${cover(b)}</div>
+    sl.push(S1('#3A1D10','#FFD9C2',`<p class="st-k">Tu libro del año</p><div class="st-cover">${cover(b)}</div>
       <p class="st-book"><b>${esc(b.title)}</b><span>${esc(b.author)}</span></p><p class="st-stars" aria-label="${b.rating} de 5">${'★'.repeat(b.rating)}</p>
       ${more.length?`<p class="st-note">También te encantaron:</p><div class="st-more">${more.map(cover).join('')}</div>`:''}`))}
   if(y.longest&&y.shortest&&y.longest!==y.shortest)sl.push(S1('#0E6E8C','#fff',`<p class="st-k">De punta a punta</p>
@@ -606,12 +606,12 @@ function storySlides(){
   const [emo,type,desc]=readerType(y);
   sl.push(S1('#F2C94C','#3A2E00',`<p class="st-k">Tu perfil lector es…</p><p class="st-emo" aria-hidden="true">${emo}</p><p class="st-word">${type}</p><p class="st-p">${esc(desc)}</p>`));
   const fy=friendsYear(yr,n);
-  if(fy)sl.push(S1('#0F6E66','#fff',`<p class="st-k">Con tus amigos</p><p class="st-p">Entre todos habéis terminado</p><p class="st-num">${fy.total}</p><p class="st-unit">libros en ${yr}</p>
+  if(fy)sl.push(S1('#C2410C','#fff',`<p class="st-k">Con tus amigos</p><p class="st-p">Entre todos habéis terminado</p><p class="st-num">${fy.total}</p><p class="st-unit">libros en ${yr}</p>
     <ol class="st-rank">${fy.rows.slice(0,5).map((x,i)=>`<li${x.id===me.id?' class="me"':''}><span>${i+1}</span>${avatar(x.id)}<b>${esc(nameOf(x.id))}</b><em>${x.n}</em></li>`).join('')}</ol>
     ${fy.pos>5?`<p class="st-note">Tú vas en el puesto ${fy.pos} de ${fy.rows.length}.</p>`:''}`));
   const txt=encodeURIComponent(shareText(y,type)),url=encodeURIComponent(APP_URL),both=encodeURIComponent(shareText(y,type)+' '+APP_URL);
   const net=(href,label,icon)=>`<a class="st-net" href="${href}" target="_blank" rel="noopener" aria-label="Compartir en ${label}">${icon}<span>${label}</span></a>`;
-  sl.push(S1('#16302B','#fff',`<p class="st-k">Tu resumen de ${yr}</p><div class="st-card" id="st-card"><p class="st-note">Preparando la imagen…</p></div>
+  sl.push(S1('#3A1D10','#fff',`<p class="st-k">Tu resumen de ${yr}</p><div class="st-card" id="st-card"><p class="st-note">Preparando la imagen…</p></div>
     <div class="st-actions"><button class="st-btn" data-stshare>Compartir imagen</button><button class="st-btn ghost" data-stagain>Ver otra vez</button></div>
     <p class="st-note st-c">O comparte el enlace en tus redes:</p>
     <div class="st-nets">
@@ -677,8 +677,8 @@ async function yearCanvas(){
   const yr=storyYear(),y=yearStats(yr),[emo,type]=readerType(y);
   try{await Promise.all([document.fonts.load('800 100px "Bricolage Grotesque"'),document.fonts.load('700 40px "Atkinson Hyperlegible"'),document.fonts.load('400 40px "Atkinson Hyperlegible"')])}catch(e){}
   const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
-  const DISP='"Bricolage Grotesque", sans-serif',BODY='"Atkinson Hyperlegible", sans-serif',YEL='#F2C94C',MINT='#C9E4CA';
-  ctx.fillStyle='#16302B';ctx.fillRect(0,0,W,H);
+  const DISP='"Bricolage Grotesque", sans-serif',BODY='"Atkinson Hyperlegible", sans-serif',YEL='#F2C94C',MINT='#FFD9C2';
+  ctx.fillStyle='#3A1D10';ctx.fillRect(0,0,W,H);
   ctx.fillStyle='rgba(242,201,76,.10)';ctx.beginPath();ctx.arc(W-60,180,360,0,7);ctx.fill();ctx.beginPath();ctx.arc(80,H-120,300,0,7);ctx.fill();
   ctx.textBaseline='alphabetic';
   const logo=await loadImg('icons/icon-192.png');if(logo){ctx.save();rrect(ctx,80,90,96,96,24);ctx.clip();ctx.drawImage(logo,80,90,96,96);ctx.restore()}
@@ -1023,7 +1023,7 @@ function applyTheme(t){
   if(t==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=t;
   try{t==='auto'?localStorage.removeItem(THEME_KEY):localStorage.setItem(THEME_KEY,t)}catch(e){}
   const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name="theme-color"]').content=dark?'#0E1413':'#0F6E66';
+  document.querySelector('meta[name="theme-color"]').content=dark?'#17110E':'#C2410C';
 }
 // Foco del teclado y de los lectores de pantalla: al abrir una ficha se lleva dentro; al cerrarla, vuelve a donde estaba
 let sheetShown=null,lastFocus=null,openFrom=null;
