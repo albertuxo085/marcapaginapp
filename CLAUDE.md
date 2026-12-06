@@ -138,7 +138,7 @@ Amazon no tiene API: el lector pide «Solicitar tus datos» (categoría Kindle) 
 ## App nativa de Android (carpeta `android/`)
 
 App propia en Kotlin (sin navegador): una WebView que carga la web publicada, así que **los cambios de la web le llegan solos**.
-Funciona desde **Android 7** (`minSdk 24`). Si el «Android System WebView» del móvil es anterior a la versión 100, avisa una vez para actualizarlo (`comprobarVisorWeb`).
+Funciona desde **Android 7** (`minSdk 24`). La APK lleva las firmas v1, v2 y v3: sin la v1, algunos instaladores de Android 7–9 dicen «App no instalada». Si el «Android System WebView» del móvil es anterior a la versión 100, avisa una vez para actualizarlo (`comprobarVisorWeb`).
 Mismo paquete (`dev.pages.marcapaginapp.twa`) y misma clave de firma que la APK anterior: se instala encima.
 - `MainActivity.kt`: WebView, subir archivos, cámara (ISBN), enlaces externos en pestaña del navegador (Custom Tab),
   botón atrás (`window.MarcapaginappBack`), y el puente `window.MarcapaginappNative` (version, pushState, requestPush,

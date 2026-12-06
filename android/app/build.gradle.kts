@@ -27,6 +27,11 @@ android {
             storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = System.getenv("KEY_ALIAS")
             keyPassword = System.getenv("KEY_PASSWORD")
+            // Las tres firmas: la clásica (v1) la exigen los instaladores de algunos móviles con Android 7–9
+            // (si falta, dicen «App no instalada»); v2 y v3 las usan los Android modernos.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
     buildTypes {
