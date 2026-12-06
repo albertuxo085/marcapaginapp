@@ -1,0 +1,41 @@
+# Mantiene despierto el proyecto gratuito de Supabase.
+# Supabase pausa los proyectos gratis que pasan unos días sin actividad; esta tarea hace una consulta
+# pequeña a la base de datos cada 3 días para que nunca se quede «dormido». No cuesta nada.
+# Usa solo la clave pública (anon) de config.js, la misma que ve cualquiera en la web.
+name: Mantener Supabase despierto
+
+on:
+  schedule:
+    - cron: '17 6 */3 * *'   # cada 3 días, a las 6:17 (hora UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Consultar la base de datos
+        run: |
+          URL=$(grep -o "supabaseUrl: '[^']*'" config.js | cut -d"'" -f2)
+          KEY=$(grep -o "supabaseAnonKey: '[^']*'" config.js | cut -d"'" -f2)
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/profiles?select=id&limit=1" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          echo "Supabase ha respondido: HTTP $code"
+          test "$code" = "200"
+
+      # GitHub apaga las tareas programadas de un repositorio que pasa 60 días sin cambios.
+      # Si llevamos 45 días sin cambios, se deja un cambio vacío para que esta tarea siga funcionando.
+      - name: Que GitHub no apague esta tarea
+        run: |
+          dias=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
+          echo "Días desde el último cambio: $dias"
+          if [ "$dias" -ge 45 ]; then
+            git config user.name "Marcapaginapp"
+            git config user.email "marcapaginapp@users.noreply.github.com"
+            git commit --allow-empty -m "Mantener activas las tareas automáticas"
+            git push
+          fi

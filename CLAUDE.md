@@ -81,6 +81,10 @@ Plan B a mano: Cloudflare → Workers y Pages → `marcapaginapp` → «Crear un
 
 Las Edge Functions se cambian en el panel de Supabase (Edge Functions → la función → Code) o con la CLI de Supabase.
 
+**Supabase gratis se pausa** si pasa unos días sin actividad. Lo evita `.github/workflows/mantener-supabase.yml`: cada 3 días
+hace una consulta pequeña con la clave pública (anon). Si el repositorio lleva 45 días sin cambios, deja un commit vacío para que
+GitHub no desactive las tareas programadas (lo hace a los 60 días sin actividad).
+
 ## Importar de Google Play Libros
 
 `importPlayBooks` en `app.js`: OAuth de Google en el navegador (Google Identity Services, permiso `books` de solo lectura),
