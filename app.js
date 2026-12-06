@@ -330,8 +330,8 @@ function renderReading(){
 function renderLibrary(){
   $('#shelves').innerHTML=Object.keys(SHELVES).map(s=>`<button data-shelf="${s}" aria-pressed="${s===shelf}">${SHELVES[s]}<span class="n">${S.books.filter(b=>b.status===s).length}</span></button>`).join('');
   const onShelf=S.books.filter(b=>b.status===shelf);
-  // «Sin valorar»: le faltan las estrellas o la opinión (los de «Quiero leer» no se valoran)
-  const canRate=shelf!=='want',unrated=b=>!b.rating||!b.review;
+  // «Sin valorar»: le faltan las estrellas (la opinión es opcional; los de «Quiero leer» no se valoran)
+  const canRate=shelf!=='want',unrated=b=>!b.rating;
   if(!canRate)rateFilter=false;
   const base=onShelf.filter(b=>!rateFilter||unrated(b));
   const fcount=f=>base.filter(b=>hasFormat(b,f)).length;
@@ -878,8 +878,9 @@ function sheetBook(b){
   ${b.status==='read'&&b.dateRead?`<p class="muted small">Terminado el ${fmtDate(b.dateRead)}</p>`:''}
   ${b.status!=='want'?`<section class="review stack-10"><h3>Tu valoración</h3>
     <div class="stars" role="group" aria-label="Estrellas">${[1,2,3,4,5].map(n=>`<button data-rate="${n}" aria-label="${n} ${n===1?'estrella':'estrellas'}" aria-pressed="${n===b.rating}" class="${n<=b.rating?'on':''}">★</button>`).join('')}</div>
-    <label for="rv" class="small"><b>Tu opinión</b> <span class="muted">· ${b.hidden?'solo para ti (libro oculto)':'la verán tus amigos'}</span></label>
-    ${b.rating?'':`<p class="muted small">Pon primero las estrellas para poder escribir tu opinión.</p>`}
+    ${b.rating?`<p class="muted small">✓ Tu nota está guardada. Escribir una opinión es opcional.</p>`
+      :`<p class="muted small">Toca las estrellas para ponerle nota. Con eso basta: la opinión es opcional.</p>`}
+    <label for="rv" class="small"><b>Tu opinión</b> <span class="muted">· opcional · ${b.hidden?'solo para ti (libro oculto)':'la verán tus amigos'}</span></label>
     <textarea id="rv" maxlength="2000" rows="4" placeholder="¿Qué te ha parecido? ¿A quién se lo recomendarías?"${b.rating?'':' disabled'}>${esc(b.review||'')}</textarea>
     <div class="row"><button class="btn" data-savereview${b.rating?'':' disabled'}>${b.review?'Guardar cambios':'Publicar opinión'}</button>
       ${b.review?`<button class="btn link" data-delreview>Borrar opinión</button>`:''}</div></section>`
@@ -1255,6 +1256,7 @@ document.addEventListener('click',e=>{
   if(d.rate){const b=S.books.find(x=>x.id===openId);
     if(+d.rate===b.rating&&b.review){toast('Para quitar las estrellas, borra antes tu opinión');return}
     b.rating=+d.rate===b.rating?0:+d.rate;touch(b);
+    toast(b.rating?`${'★'.repeat(b.rating)} Nota guardada`:'Nota quitada');
     if(mode==='cloud')sb.from('feed').update({rating:b.rating}).eq('user_id',me.id).eq('book_id',b.id).in('type',['finish','review']).then(()=>scheduleReload());
     return commit()}
   if('savereview' in d){const b=S.books.find(x=>x.id===openId),text=$('#rv').value.trim().slice(0,2000);
