@@ -75,7 +75,7 @@ button{cursor:pointer}
 main{max-width:1120px;margin:0 auto;padding-block:12px 112px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;margin-bottom:8px}
 .logo{font-family:var(--font-display);font-weight:800;font-size:1.15rem;display:flex;align-items:center;gap:8px}
-/* Logo: libro abierto con taza de café (icons/icon.svg) */
+/* Logo: gafas de lector sobre un libro abierto (icons/icon.svg) */
 .logo i,.wordmark i{display:inline-block;flex:none;width:30px;height:30px;background:url(icons/icon.svg) center/124% no-repeat;border-radius:8px}
 /* «app» en el color de la marca, para que el nombre Marcapaginapp se lea de un vistazo */
 .logo em,.wordmark em{font-style:normal;color:var(--primary)}
