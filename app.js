@@ -23,6 +23,7 @@ const APK_PACKAGE='dev.pages.marcapaginapp.twa';
 // ID de cliente de Google (público) para traer la biblioteca de Google Play Libros; sin él no sale el botón
 const GOOGLE_CLIENT_ID=(window.MARCAPAGINAS_CONFIG||{}).googleClientId||'';
 const APK_URL='descargas/marcapaginapp.apk';
+let updWeb=false,updApk=null,apkChecked=false;
 const IS_ANDROID=/Android/i.test(navigator.userAgent);
 // El botón de descargar la app solo sale en la web (nunca dentro de la app) y no en iPhone/iPad, donde no sirve
 const showApk=()=>!IN_APP&&!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -938,7 +939,7 @@ function sheetAccount(){
     <button class="btn ghost wide" data-kindle>Traer mi biblioteca de Amazon Kindle</button>
     <p class="muted small">Si ya tienes libros aquí, se actualizan y se añaden los nuevos, sin duplicar ninguno aunque venga de varios sitios; no se pierden portadas ni progreso. <button class="btn link inline" data-help="goodreads">¿Cómo consigo el archivo?</button></p>
     ${S&&!S.sample&&LIBROS.dupGroups(S.books).length?`<button class="btn ghost wide" data-dupes>Juntar libros repetidos (${LIBROS.dupGroups(S.books).length})</button>`:''}`;
-  const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}
+  const help=`<button class="btn ghost wide" data-help="">Ayuda: cómo funciona Marcapaginapp</button>${apkHTML()}${appVerHTML()}
     <a class="btn link" href="conoce.html" target="_blank" rel="noopener">Conoce Marcapaginapp: cómo funciona</a>
     <a class="btn link" href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>`;
   if(mode==='cloud')return `<div class="grab"></div><div class="sh-person">${avatar(me.id,'av lg')}<div class="stack-8"><h2>${esc(names[me.id]||'Tu cuenta')}</h2><p class="muted small">${esc(me.email||'')}</p></div><button class="x" data-close aria-label="Cerrar">✕</button></div>
@@ -1198,6 +1199,7 @@ document.addEventListener('click',e=>{
   if('kgo' in d)return kindleSave();
   if('kcancel' in d){kImp={step:'intro',items:[],err:'',untitled:0,enrich:{done:0,total:0}};openId=null;return renderSheet()}
   if('updreload' in d)return location.reload();
+  if('apkcheck' in d)return checkApk().then(()=>{apkChecked=true;if(!updApk)toast('Ya tienes la última versión');renderSheet()});
   if('pushno' in d){try{localStorage.setItem(STORE+'.pushcta','no')}catch(e){}renderPushCta();return toast('Puedes activarlas cuando quieras desde tu cuenta')}
   if('apkno' in d){try{localStorage.setItem(STORE+'.apkbanner','no')}catch(e){}$('#apk-banner').hidden=true;return}
   if(d.like)return toggleLike(d.like);
@@ -2517,7 +2519,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
    1. Web: cada cambio publicado llega solo; si la app estaba abierta, se avisa con «Hay una versión nueva · Actualizar».
    2. APK: si hay una APK más nueva (descargas/version.json) que la instalada, «Nueva versión de la app · Actualizar» la descarga
       y Android la instala encima, sin perder nada (misma firma). */
-let updWeb=false,updApk=null;
+// (updWeb y updApk se declaran arriba, junto a APK_URL)
 function watchUpdates(reg){
   let had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}updWeb=true;renderUpdate()});
@@ -2530,6 +2532,13 @@ async function checkApk(){
   if(!IS_TWA&&!NATIVE)return;
   try{const v=await fetch('descargas/version.json',{cache:'no-store'}).then(r=>r.json());
     updApk=+v.apk>APK_VER?v:null;renderUpdate()}catch(e){}
+}
+// En «Tu cuenta» (solo dentro de la app): qué versión hay instalada y un botón para buscar una nueva
+function appVerHTML(){
+  if(!IS_TWA&&!NATIVE)return '';
+  const st=updApk?`<a class="btn wide" href="${APK_URL}" download="Marcapaginapp.apk">📲 Instalar la versión ${+updApk.apk}</a>`
+    :`<button class="btn ghost wide" data-apkcheck>🔄 Buscar actualizaciones</button>${apkChecked?'<p class="muted small">✓ Tienes la última versión.</p>':''}`;
+  return `<div class="stack-8"><b>Versión de la app: ${APK_VER}</b>${st}</div>`;
 }
 function renderUpdate(){
   const box=$('#upd-banner');if(!box)return;
