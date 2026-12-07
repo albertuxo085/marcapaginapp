@@ -28,7 +28,9 @@ let updWeb=false,updApk=null,apkChecked=false;
 const apkUrl=()=>APK_URL+'?v='+(updApk?+updApk.apk+'-':'')+Date.now().toString(36);
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href*="marcapaginapp.apk"]');if(!a)return;a.href=apkUrl();
   // Apps hasta la 7: pasaban la descarga al navegador (y en Brave se quedaba en «Descargando…»). Se baja aquí y se guarda en Descargas.
-  if(NATIVE&&APK_VER<8&&NATIVE.saveFile){e.preventDefault();e.stopPropagation();saveApkLegacy()}},true);
+  if(NATIVE&&APK_VER<8&&NATIVE.saveFile){e.preventDefault();e.stopPropagation();saveApkLegacy();return}
+  // Brave para Android tiene un fallo con las APK: llega al 100 % pero se queda en «Descargando…» y no deja abrirla
+  if(!NATIVE&&navigator.brave)setTimeout(()=>toast('Si Brave se queda en «Descargando…», es un fallo de Brave: descárgala con Chrome o Samsung Internet'),300)},true);
 let apkSaving=false;
 async function saveApkLegacy(){
   if(apkSaving)return;apkSaving=true;toast('Descargando la versión nueva… espera unos segundos');
@@ -232,7 +234,7 @@ function avatar(id,cls='av'){const n=(names[id]||'?').trim(),c=AVATAR_COLORS[has
   if(avatars[id])return `<img class="${cls}" src="${esc(avatars[id])}" alt="" loading="lazy" style="--avc:${c}">`;
   return `<span class="${cls}" style="--avc:${c}" aria-hidden="true">${esc(n.charAt(0).toUpperCase()||'?')}</span>`}
 function streak(){const set=new Set(S.log);let d=new Date(TODAY);if(!set.has(iso(d)))d.setDate(d.getDate()-1);let n=0;while(set.has(iso(d))){n++;d.setDate(d.getDate()-1)}return n}
-function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3000)}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,Math.max(3000,msg.length*60))}
 
 /* ---------- Guardado ----------
    La biblioteca puede estar abierta en varios dispositivos a la vez. Cada libro lleva la hora de su
