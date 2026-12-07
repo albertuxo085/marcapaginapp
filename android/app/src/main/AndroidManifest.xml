@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Cámara: solo para escanear el código de barras (ISBN) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Para instalar las versiones nuevas de la app que ella misma descarga -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
