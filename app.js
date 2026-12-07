@@ -26,7 +26,20 @@ const APK_URL='descargas/marcapaginapp.apk';
 let updWeb=false,updApk=null,apkChecked=false;
 // Cada descarga de la APK lleva una dirección distinta (?v=…): así el móvil no «continúa» una descarga vieja a medias
 const apkUrl=()=>APK_URL+'?v='+(updApk?+updApk.apk+'-':'')+Date.now().toString(36);
-document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href*="marcapaginapp.apk"]');if(a)a.href=apkUrl()},true);
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href*="marcapaginapp.apk"]');if(!a)return;a.href=apkUrl();
+  // Apps hasta la 7: pasaban la descarga al navegador (y en Brave se quedaba en «Descargando…»). Se baja aquí y se guarda en Descargas.
+  if(NATIVE&&APK_VER<8&&NATIVE.saveFile){e.preventDefault();e.stopPropagation();saveApkLegacy()}},true);
+let apkSaving=false;
+async function saveApkLegacy(){
+  if(apkSaving)return;apkSaving=true;toast('Descargando la versión nueva… espera unos segundos');
+  try{const r=await fetch(apkUrl(),{cache:'no-store'});if(!r.ok)throw 0;const blob=await r.blob();
+    const b64=await new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=ko;fr.readAsDataURL(blob)});
+    const v=updApk?+updApk.apk:'nueva';
+    if(!NATIVE.saveFile(b64,`Marcapaginapp-${v}.apk`,'application/vnd.android.package-archive'))throw 0;
+    alert(`✓ Descargada: «Marcapaginapp-${v}.apk» está en la carpeta Descargas.\n\nÁbrela desde la app «Archivos» (o «Mis archivos») → Descargas y pulsa Instalar. Se instala encima y no pierdes nada.`);
+  }catch(err){toast('No se ha podido descargar. Revisa tu conexión y vuelve a intentarlo.')}
+  apkSaving=false;
+}
 const IS_ANDROID=/Android/i.test(navigator.userAgent);
 // El botón de descargar la app solo sale en la web (nunca dentro de la app) y no en iPhone/iPad, donde no sirve
 const showApk=()=>!IN_APP&&!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
