@@ -24,11 +24,14 @@ const APK_PACKAGE='dev.pages.marcapaginapp.twa';
 const GOOGLE_CLIENT_ID=(window.MARCAPAGINAS_CONFIG||{}).googleClientId||'';
 const APK_URL='descargas/marcapaginapp.apk';
 let updWeb=false,updApk=null,apkChecked=false;
+// Cada descarga de la APK lleva una dirección distinta (?v=…): así el móvil no «continúa» una descarga vieja a medias
+const apkUrl=()=>APK_URL+'?v='+(updApk?+updApk.apk+'-':'')+Date.now().toString(36);
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href*="marcapaginapp.apk"]');if(a)a.href=apkUrl()},true);
 const IS_ANDROID=/Android/i.test(navigator.userAgent);
 // El botón de descargar la app solo sale en la web (nunca dentro de la app) y no en iPhone/iPad, donde no sirve
 const showApk=()=>!IN_APP&&!/iPhone|iPad|iPod/.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const apkHTML=(cls='btn ghost wide')=>showApk()?`<a class="${cls}" href="${APK_URL}" download="Marcapaginapp.apk">📱 Descargar la app para Android</a>
-  <p class="muted small">Es gratis y ocupa 1 MB. Al abrirla, Android te pedirá permiso para «instalar apps de origen desconocido»: acéptalo, es normal en apps que no vienen de Google Play.</p>`:'';
+const apkHTML=(cls='btn ghost wide')=>showApk()?`<a class="${cls}" href="${apkUrl()}" download="Marcapaginapp.apk">📱 Descargar la app para Android</a>
+  <p class="muted small">Es gratis y ocupa unos 4 MB. Al abrirla, Android te pedirá permiso para «instalar apps de origen desconocido»: acéptalo, es normal en apps que no vienen de Google Play.</p>`:'';
 const COVERS=[['#1F4E5F','#F3E9D2'],['#7A2E3A','#F6E7E1'],['#2F5D3A','#EAF2E3'],['#E2B33C','#2A2412'],['#3B3F7A','#E8E9FA'],
   ['#C8553D','#FFF1E8'],['#3A1D10','#FFD9C2'],['#5E4B8B','#F1ECFA'],['#0E6E8C','#E3F4F8'],['#B9C4C9','#1C2629'],['#8A5A2B','#FBEBD7']];
 const AVATAR_COLORS=['#C2410C','#7A2E3A','#3B3F7A','#C8553D','#5E4B8B','#0E6E8C','#8A5A2B','#B45309'];
@@ -2536,13 +2539,13 @@ async function checkApk(){
 // En «Tu cuenta» (solo dentro de la app): qué versión hay instalada y un botón para buscar una nueva
 function appVerHTML(){
   if(!IS_TWA&&!NATIVE)return '';
-  const st=updApk?`<a class="btn wide" href="${APK_URL}" download="Marcapaginapp.apk">📲 Instalar la versión ${+updApk.apk}</a>`
+  const st=updApk?`<a class="btn wide" href="${apkUrl()}" download="Marcapaginapp.apk">📲 Instalar la versión ${+updApk.apk}</a>`
     :`<button class="btn ghost wide" data-apkcheck>🔄 Buscar actualizaciones</button>${apkChecked?'<p class="muted small">✓ Tienes la última versión.</p>':''}`;
   return `<div class="stack-8"><b>Versión de la app: ${APK_VER}</b>${st}</div>`;
 }
 function renderUpdate(){
   const box=$('#upd-banner');if(!box)return;
-  if(updApk)box.innerHTML=`<a class="cta-main" href="${APK_URL}" download="Marcapaginapp.apk"><span aria-hidden="true">📲</span><span><b>Nueva versión de la app · Actualizar</b>
+  if(updApk)box.innerHTML=`<a class="cta-main" href="${apkUrl()}" download="Marcapaginapp.apk"><span aria-hidden="true">📲</span><span><b>Nueva versión de la app · Actualizar</b>
     <small>${esc(updApk.notas||'Toca para descargarla. Al abrirla, Android la instala encima y no pierdes nada.')}</small></span></a>`;
   else if(updWeb)box.innerHTML=`<button class="cta-main" data-updreload><span aria-hidden="true">✨</span><span><b>Hay una versión nueva · Actualizar</b>
     <small>Toca para cargar las últimas novedades.</small></span></button>`;
