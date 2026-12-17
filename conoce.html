@@ -155,13 +155,44 @@ footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);f
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center}
 footer nav{display:flex;gap:18px;flex-wrap:wrap}
 </style>
-</head>
+<script>try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+#tema{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--primary);cursor:pointer}
+#tema:hover,#tema:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#tema[aria-pressed=false] .sol,#tema[aria-pressed=true] .luna{display:none}
+@media(max-width:680px){.top .menu{gap:7px}.top .wrap{gap:6px}.top .menu .signup{display:none}}
+@media(max-width:475px){.top .brand span{display:none}}
+</style></head>
 <body>
 
 <header class="top">
   <div class="wrap">
     <a class="brand" href="conoce.html"><img src="icons/icon-192.png" alt=""><span>Marcapagin<em>app</em></span></a>
     <nav class="menu" aria-label="Cuenta">
+<button type="button" id="tema" aria-label="Modo oscuro" aria-pressed="false">
+<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path class="luna" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+<g class="sol"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+</svg></button>
+<script>
+(()=>{
+ const btn=document.getElementById('tema'),root=document.documentElement;
+ const mq=matchMedia('(prefers-color-scheme: dark)');
+ function sync(){
+  const dark=root.dataset.theme?root.dataset.theme==='dark':mq.matches;
+  btn.setAttribute('aria-pressed',String(dark));
+  btn.title=dark?'Activar modo claro':'Activar modo oscuro';
+  root.style.colorScheme=dark?'dark':'light';
+ }
+ btn.onclick=()=>{
+  root.dataset.theme=btn.getAttribute('aria-pressed')==='true'?'light':'dark';
+  sync();
+  try{localStorage.setItem('marcapaginas.theme',root.dataset.theme)}catch(e){}
+ };
+ sync();
+ mq.addEventListener?.('change',sync);
+})();
+</script>
       <a class="link-m" href="#como-funciona">Cómo funciona</a>
       <a class="btn ghost small" href="./?entrar">Iniciar sesión</a>
       <a class="btn primary small signup" href="./?entrar=crear">Crear cuenta</a>
@@ -365,6 +396,6 @@ footer nav{display:flex;gap:18px;flex-wrap:wrap}
 </footer>
 
 <script>document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href*=\"marcapaginapp.apk\"]");if(a)a.href="descargas/marcapaginapp.apk?v="+Date.now().toString(36)},true)</script>
-<script>try{var t=localStorage.getItem('marcapaginas.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+
 </body>
 </html>
